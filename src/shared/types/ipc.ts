@@ -49,6 +49,7 @@ export interface PillAudioCommand {
   preferredDeviceId?: string | null
   smartAirpodsFallback?: boolean
   soundChimes?: boolean
+  cancelled?: boolean
 }
 
 export interface PitchFlowE2eApi {
@@ -101,6 +102,7 @@ export interface PitchFlowApi {
 }
 
 export interface PitchFlowPillApi {
+  signalReady: () => void
   setInteractive: (interactive: boolean) => void
   confirmHandsFree: () => void
   cancelHandsFree: () => void

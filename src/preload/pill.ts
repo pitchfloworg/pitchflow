@@ -33,6 +33,9 @@ ipcRenderer.on(IPC_CHANNELS.PILL_ASR_AUDIO_PORT, (event: IpcRendererEvent) => {
 })
 
 const pillApi: PitchFlowPillApi = {
+  signalReady: () => {
+    ipcRenderer.send(IPC_CHANNELS.PILL_READY)
+  },
   setInteractive: (interactive) => {
     ipcRenderer.send(IPC_CHANNELS.PILL_SET_INTERACTIVE, interactive)
   },

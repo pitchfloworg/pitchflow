@@ -106,6 +106,8 @@ private struct StdinCommand: Decodable {
     let tapMaxMs: Int64?
     let doubleTapGapMs: Int64?
     let isRecording: Bool?
+    let handsFree: Bool?
+    let clearHandsFree: Bool?
 }
 
 // MARK: - Helpers
@@ -190,8 +192,8 @@ private final class HookState {
     var hotkey: HotkeyId = .fn
     var doubleTapHandsFree: Bool = true
     var swallowTrigger: Bool = true
-    var tapMaxMs: Int64 = 300
-    var doubleTapGapMs: Int64 = 350
+    var tapMaxMs: Int64 = 380
+    var doubleTapGapMs: Int64 = 480
 
     var isRecording: Bool = false
     var isTriggerDown: Bool = false
@@ -252,9 +254,11 @@ private final class HookState {
         }
     }
 
-    func applyRecordingState(_ recording: Bool) {
+    func applyRecordingState(_ recording: Bool, handsFree: Bool?, clearHandsFree: Bool) {
         isRecording = recording
-        if !recording {
+        if let explicitHandsFree = handsFree {
+            handsFreeActive = explicitHandsFree
+        } else if !recording && clearHandsFree {
             handsFreeActive = false
         }
     }
@@ -614,7 +618,11 @@ private func startStdinReader(state: HookState) {
                     state.applyConfigure(cmd)
                 case "set_recording_state":
                     if let recording = cmd.isRecording {
-                        state.applyRecordingState(recording)
+                        state.applyRecordingState(
+                            recording,
+                            handsFree: cmd.handsFree,
+                            clearHandsFree: cmd.clearHandsFree ?? false
+                        )
                     }
                 case "check_permissions":
                     emit(PermissionsEvent(

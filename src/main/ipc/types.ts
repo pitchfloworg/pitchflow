@@ -63,6 +63,7 @@ export interface IpcRegistrarContext {
   onPillHandsFreeConfirm?: () => void
   onPillHandsFreeCancel?: () => void
   onPillAudioStatus?: (status: PillAudioStatusPayload) => void
+  onPillReady?: () => void
 }
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

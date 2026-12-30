@@ -1,11 +1,13 @@
 import { IPC_CHANNELS } from '@shared/constants/channels'
 import type { PillAudioCommand } from '@shared/types/ipc'
-import type { AudioPortChunkMessage } from '@shared/types/worker'
+import type { AudioPortChunkMessage, AudioPortEosMessage } from '@shared/types/worker'
 import { playStartChime, playStopChime } from './sound-chimes'
 
 const WORKLET_PROCESSOR_NAME = 'pitchflow-capture-processor'
 const WORKLET_RELATIVE_PATH = 'worklets/capture-worklet.js'
-const MAX_PENDING_CHUNKS = 20
+const MAX_PENDING_CHUNKS = 30
+const WORKLET_FLUSH_TIMEOUT_MS = 65
+const DEVICE_ENUM_TIMEOUT_MS = 250
 
 const BLUETOOTH_MIC_PATTERN = /airpods|bluetooth|hands-free|buds|wf-|wh-/i
 const BUILTIN_MIC_PATTERN = /macbook|built-in|internal/i
@@ -22,6 +24,7 @@ export interface AudioCaptureStartResult {
 }
 
 export interface AudioCaptureStopOptions {
+  sessionId?: string
   soundChimes?: boolean
   cancelled?: boolean
 }
@@ -33,6 +36,7 @@ export interface AudioCaptureBridge {
 }
 
 interface ActiveCaptureResources {
+  sessionId?: string
   stream: MediaStream
   audioCtx: AudioContext
   sourceNode: MediaStreamAudioSourceNode
@@ -48,6 +52,43 @@ function toErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+// Module-level singleton MessagePort receiver so the transferred port from preload/pill.ts
+// is captured immediately on load (even before React mounts) and survives StrictMode remounts.
+let sharedAsrPort: MessagePort | null = null
+const portSubscribers = new Set<(port: MessagePort) => void>()
+
+function handleGlobalPortMessage(event: MessageEvent): void {
+  const data = event.data
+  if (!isRecord(data) || data.type !== IPC_CHANNELS.PILL_ASR_AUDIO_PORT) return
+  const incomingPort = event.ports?.[0]
+  if (!incomingPort) return
+
+  if (sharedAsrPort && sharedAsrPort !== incomingPort) {
+    try {
+      sharedAsrPort.close()
+    } catch {
+      // Ignore close errors on replaced port
+    }
+  }
+
+  sharedAsrPort = incomingPort
+  if (typeof sharedAsrPort.start === 'function') {
+    sharedAsrPort.start()
+  }
+
+  for (const subscriber of portSubscribers) {
+    try {
+      subscriber(incomingPort)
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('message', handleGlobalPortMessage)
+}
+
 function resolveWorkletUrl(): string {
   if (typeof window !== 'undefined' && window.location?.href) {
     try {
@@ -57,6 +98,22 @@ function resolveWorkletUrl(): string {
     }
   }
   return WORKLET_RELATIVE_PATH
+}
+
+async function enumerateAudioInputsFast(): Promise<MediaDeviceInfo[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    // enumerateDevices can stall for seconds when Bluetooth audio devices are
+    // around — never let the AirPods heuristic delay capture startup.
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), DEVICE_ENUM_TIMEOUT_MS)
+    })
+    return await Promise.race([navigator.mediaDevices.enumerateDevices(), timeout])
+  } catch {
+    return null
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }
 
 async function resolveInputDeviceId(cmd: PillAudioCommand): Promise<string | undefined> {
@@ -77,7 +134,8 @@ async function resolveInputDeviceId(cmd: PillAudioCommand): Promise<string | und
   }
 
   try {
-    const devices = await navigator.mediaDevices.enumerateDevices()
+    const devices = await enumerateAudioInputsFast()
+    if (!devices) return undefined
     const audioInputs = devices.filter((device) => device.kind === 'audioinput')
     if (audioInputs.length === 0) return undefined
 
@@ -98,6 +156,38 @@ async function resolveInputDeviceId(cmd: PillAudioCommand): Promise<string | und
   } catch {
     return undefined
   }
+}
+
+async function flushWorkletNode(workletNode: AudioWorkletNode): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false
+    const done = (): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve()
+    }
+
+    const timer = setTimeout(done, WORKLET_FLUSH_TIMEOUT_MS)
+    const previousHandler = workletNode.port.onmessage
+
+    workletNode.port.onmessage = (event: MessageEvent) => {
+      const msg = event.data
+      if (isRecord(msg) && msg.type === 'flushed') {
+        done()
+        return
+      }
+      if (typeof previousHandler === 'function') {
+        previousHandler.call(workletNode.port, event)
+      }
+    }
+
+    try {
+      workletNode.port.postMessage({ type: 'flush' })
+    } catch {
+      done()
+    }
+  })
 }
 
 async function releaseResources(resources: Partial<ActiveCaptureResources>): Promise<void> {
@@ -146,20 +236,27 @@ async function releaseResources(resources: Partial<ActiveCaptureResources>): Pro
 }
 
 export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): AudioCaptureBridge {
-  let asrPort: MessagePort | null = null
+  let asrPort: MessagePort | null = sharedAsrPort
   let activeResources: ActiveCaptureResources | null = null
+  let activeSessionId: string | undefined
   let activeToken = 0
   let disposed = false
   let seq = 0
   const pendingChunks: AudioPortChunkMessage[] = []
 
+  // NOTE: chunks are posted WITHOUT a transfer list (structured clone, ~6.4 KB per
+  // 100 ms chunk). Transferring the ArrayBuffer from a sandboxed renderer to the
+  // utilityProcess MessagePort silently drops the entire message on Electron 45
+  // (verified: plain posts arrive, transfer posts vanish with no error).
   const flushPendingChunks = (): void => {
-    if (!asrPort || pendingChunks.length === 0) return
+    const port = asrPort ?? sharedAsrPort
+    if (!port || pendingChunks.length === 0) return
+    asrPort = port
     while (pendingChunks.length > 0) {
       const next = pendingChunks.shift()
       if (!next) break
       try {
-        asrPort.postMessage(next, [next.buffer])
+        port.postMessage(next)
       } catch {
         break
       }
@@ -167,12 +264,14 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
   }
 
   const sendPcmChunk = (chunk: AudioPortChunkMessage): void => {
-    if (asrPort) {
+    const port = asrPort ?? sharedAsrPort
+    if (port) {
+      asrPort = port
       try {
-        asrPort.postMessage(chunk, [chunk.buffer])
+        port.postMessage(chunk)
         return
       } catch {
-        // Fall through to queue if port transfer temporarily fails
+        // Fall through to queue if port post temporarily fails
       }
     }
 
@@ -182,39 +281,55 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
     pendingChunks.push(chunk)
   }
 
-  const handleWindowMessage = (event: MessageEvent): void => {
+  const sendEosMarker = (sessionId?: string): void => {
+    flushPendingChunks()
+    const port = asrPort ?? sharedAsrPort
+    if (!port) return
+    asrPort = port
+    const eos: AudioPortEosMessage = {
+      type: 'eos',
+      ...(sessionId !== undefined ? { sessionId } : {})
+    }
+    try {
+      port.postMessage(eos)
+    } catch {
+      // Ignore EOS post error if port is already closed
+    }
+  }
+
+  const onPortReady = (port: MessagePort): void => {
     if (disposed) return
-    const data = event.data
-    if (!isRecord(data) || data.type !== IPC_CHANNELS.PILL_ASR_AUDIO_PORT) return
-    const incomingPort = event.ports?.[0]
-    if (!incomingPort) return
-
-    if (asrPort && asrPort !== incomingPort) {
-      try {
-        asrPort.close()
-      } catch {
-        // Ignore close errors on replaced port
-      }
-    }
-
-    asrPort = incomingPort
-    if (typeof asrPort.start === 'function') {
-      asrPort.start()
-    }
+    asrPort = port
     flushPendingChunks()
   }
 
-  if (typeof window !== 'undefined') {
-    window.addEventListener('message', handleWindowMessage)
-  }
+  portSubscribers.add(onPortReady)
 
   const stop = async (opts?: AudioCaptureStopOptions): Promise<void> => {
+    // Ignore stale stop commands from a previous session (e.g., Tap 1 release arriving
+    // after Tap 2 already started a new hands-free session).
+    if (
+      opts?.sessionId &&
+      activeSessionId &&
+      opts.sessionId !== activeSessionId
+    ) {
+      return
+    }
+
+    const stoppedSessionId = opts?.sessionId ?? activeSessionId
+    activeSessionId = undefined
     activeToken++
     const current = activeResources
     activeResources = null
 
     if (current) {
+      if (!opts?.cancelled) {
+        await flushWorkletNode(current.workletNode)
+        sendEosMarker(stoppedSessionId)
+      }
       await releaseResources(current)
+    } else if (!opts?.cancelled && stoppedSessionId) {
+      sendEosMarker(stoppedSessionId)
     }
 
     if (opts?.soundChimes && !opts.cancelled) {
@@ -228,10 +343,11 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
     }
 
     if (activeResources) {
-      await stop()
+      await stop({ cancelled: true })
     }
 
     const token = ++activeToken
+    activeSessionId = cmd.sessionId
     seq = 0
     pendingChunks.length = 0
 
@@ -300,11 +416,12 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
       silentGain.gain.value = 0
 
       workletNode.port.onmessage = (event: MessageEvent) => {
-        if (token !== activeToken || disposed) return
+        if (disposed) return
         const msg = event.data
         if (!isRecord(msg) || typeof msg.type !== 'string') return
 
         if (msg.type === 'meter') {
+          if (token !== activeToken) return
           if (
             Array.isArray(msg.levels) &&
             typeof msg.rms === 'number' &&
@@ -320,6 +437,7 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
           msg.buffer instanceof ArrayBuffer &&
           typeof msg.rms === 'number'
         ) {
+          // Allow flushed tail PCM chunk during stop() to still reach TinyASR!
           const chunk: AudioPortChunkMessage = {
             type: 'pcm',
             ...(cmd.sessionId !== undefined ? { sessionId: cmd.sessionId } : {}),
@@ -351,6 +469,7 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
       }
 
       activeResources = {
+        sessionId: cmd.sessionId,
         stream,
         audioCtx,
         sourceNode,
@@ -379,21 +498,12 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
     if (disposed) return
     disposed = true
 
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('message', handleWindowMessage)
-    }
-
+    portSubscribers.delete(onPortReady)
     pendingChunks.length = 0
-    void stop()
-
-    if (asrPort) {
-      try {
-        asrPort.close()
-      } catch {
-        // Ignore close errors during disposal
-      }
-      asrPort = null
-    }
+    void stop({ cancelled: true })
+    // Never close sharedAsrPort on React StrictMode cleanup — it belongs to the window
+    // lifetime and is replaced automatically whenever main transfers a new port.
+    asrPort = null
   }
 
   return {

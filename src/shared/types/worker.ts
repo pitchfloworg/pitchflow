@@ -106,3 +106,10 @@ export interface AudioPortChunkMessage {
   whisperActive?: boolean
   buffer: ArrayBuffer
 }
+
+export interface AudioPortEosMessage {
+  type: 'eos'
+  sessionId?: string
+}
+
+export type AudioPortMessage = AudioPortChunkMessage | AudioPortEosMessage

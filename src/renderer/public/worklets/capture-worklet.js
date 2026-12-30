@@ -51,7 +51,8 @@ class PitchFlowCaptureProcessor extends AudioWorkletProcessor {
 
     this.port.onmessage = (event) => {
       const data = event.data
-      if (data && data.type === 'config') {
+      if (!data) return
+      if (data.type === 'config') {
         const mode = data.whisperMode
         if (mode === 'off' || mode === 'auto' || mode === 'always') {
           this.whisperMode = mode
@@ -59,6 +60,28 @@ class PitchFlowCaptureProcessor extends AudioWorkletProcessor {
             this.gain = 1.0
           }
         }
+        return
+      }
+      if (data.type === 'flush') {
+        if (this.pcmOffset > 0) {
+          const count = this.pcmOffset
+          const partial = this.pcmChunk.slice(0, count)
+          const rms = Math.sqrt(this.pcmSumSq / count)
+          const whisperActive = this.pcmWhisperActive
+          this.pcmOffset = 0
+          this.pcmSumSq = 0
+          this.pcmWhisperActive = false
+          this.port.postMessage(
+            {
+              type: 'pcm',
+              buffer: partial.buffer,
+              rms,
+              whisperActive
+            },
+            [partial.buffer]
+          )
+        }
+        this.port.postMessage({ type: 'flushed' })
       }
     }
   }

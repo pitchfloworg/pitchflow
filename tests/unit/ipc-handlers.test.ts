@@ -237,6 +237,7 @@ const createHarness = (overrides?: Partial<IpcRegistrarContext>) => {
   const onPillHandsFreeConfirm = vi.fn()
   const onPillHandsFreeCancel = vi.fn()
   const onPillAudioStatus = vi.fn()
+  const onPillReady = vi.fn()
 
   const ctx: IpcRegistrarContext = {
     ipcMain,
@@ -262,6 +263,7 @@ const createHarness = (overrides?: Partial<IpcRegistrarContext>) => {
     onPillHandsFreeConfirm,
     onPillHandsFreeCancel,
     onPillAudioStatus,
+    onPillReady,
     ...overrides
   }
 
@@ -283,6 +285,7 @@ const createHarness = (overrides?: Partial<IpcRegistrarContext>) => {
     onPillHandsFreeConfirm,
     onPillHandsFreeCancel,
     onPillAudioStatus,
+    onPillReady,
     dispose
   }
 }
@@ -538,13 +541,17 @@ describe('IPC Handlers (Chunk 4B)', () => {
     // Malformed payloads are ignored safely
     h.ipcMain.send(IPC_CHANNELS.PILL_AUDIO_STATUS, 'invalid')
     expect(h.onPillAudioStatus).toHaveBeenCalledTimes(1)
+
+    h.ipcMain.send(IPC_CHANNELS.PILL_READY)
+    expect(h.onPillReady).toHaveBeenCalledTimes(1)
   })
 
   it('removes all registered handlers and listeners on dispose()', () => {
     const h = createHarness({ isE2e: true })
 
     expect(h.ipcMain.registeredHandlerChannels().length).toBeGreaterThan(0)
-    expect(h.ipcMain.registeredListenerChannels().length).toBe(4)
+    expect(h.ipcMain.registeredListenerChannels().length).toBe(5)
+    expect(h.ipcMain.registeredListenerChannels()).toContain(IPC_CHANNELS.PILL_READY)
 
     h.dispose()
 

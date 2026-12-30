@@ -5,6 +5,7 @@ import type { MessageEvent as ElectronMessageEvent, MessagePortMain, ParentPort 
 import type { BiasStrength } from '@shared/types/settings'
 import type {
   AudioPortChunkMessage,
+  AudioPortEosMessage,
   WorkerControlRequest,
   WorkerControlResponse,
   WorkerStartSessionPayload,
@@ -21,6 +22,8 @@ import {
 const SAMPLE_RATE_HZ = 16_000
 const AUTO_DETECT_BUFFER_SAMPLES = 32_000 // 2.0s @ 16kHz
 const AUTO_DETECT_MIN_PROBABILITY = 0.45
+const EOS_DRAIN_TIMEOUT_MS = 350
+const PRE_SESSION_BUFFER_MAX_CHUNKS = 80 // ~5s of 100ms PCM chunks (~512 KB max)
 
 const SILERO_VAD_FILE = 'silero_vad.onnx'
 const TINYPAR_FILE = 'tinypar.tpar'
@@ -45,11 +48,15 @@ interface ActiveSessionState {
   totalSamples: number
   inferenceMs: number
   lidResolved: boolean
+  eosReceived: boolean
+  finishRequested: boolean
+  finishDrainTimer: ReturnType<typeof setTimeout> | null
 }
 
 export interface TinyAsrWorkerController {
   handleControlMessage: (message: WorkerControlRequest) => Promise<void>
   handleAudioChunk: (chunk: AudioPortChunkMessage) => void
+  handleAudioEos: (eos: AudioPortEosMessage) => void
   attachAudioPort: (port: MessagePortMain) => void
   dispose: () => Promise<void>
 }
@@ -81,6 +88,13 @@ function isAudioPortChunkMessage(value: unknown): value is AudioPortChunkMessage
     typeof value.seq === 'number' &&
     typeof value.rms === 'number' &&
     (value.buffer instanceof ArrayBuffer || ArrayBuffer.isView(value.buffer))
+  )
+}
+
+function isAudioPortEosMessage(value: unknown): value is AudioPortEosMessage {
+  if (!isRecord(value)) return false
+  return (
+    value.type === 'eos' && (value.sessionId === undefined || typeof value.sessionId === 'string')
   )
 }
 
@@ -135,6 +149,7 @@ export function createTinyAsrWorkerController(
   let loadedPack: string | null = null
   let activeSession: ActiveSessionState | null = null
   let audioPort: MessagePortMain | null = null
+  let preSessionChunks: AudioPortChunkMessage[] = []
 
   const emitError = (code: string, message: string, sessionId?: string): void => {
     postResponse({
@@ -150,8 +165,16 @@ export function createTinyAsrWorkerController(
   const resolveModelFilePath = (fileOrPath: string): string =>
     isAbsolute(fileOrPath) ? fileOrPath : join(modelsDir, fileOrPath)
 
+  const clearSessionDrainTimer = (session: ActiveSessionState): void => {
+    if (session.finishDrainTimer !== null) {
+      clearTimeout(session.finishDrainTimer)
+      session.finishDrainTimer = null
+    }
+  }
+
   const releaseActiveSession = (): void => {
     if (!activeSession) return
+    clearSessionDrainTimer(activeSession)
     try {
       activeSession.handle?.free()
     } catch {
@@ -321,7 +344,10 @@ export function createTinyAsrWorkerController(
       bufferedSamples: 0,
       totalSamples: 0,
       inferenceMs: 0,
-      lidResolved: !shouldAutoDetect
+      lidResolved: !shouldAutoDetect,
+      eosReceived: false,
+      finishRequested: false,
+      finishDrainTimer: null
     }
 
     if (!shouldAutoDetect) {
@@ -337,50 +363,14 @@ export function createTinyAsrWorkerController(
     }
 
     activeSession = session
+    drainPreSessionChunks(session)
   }
 
-  const handleAudioChunk = (chunk: AudioPortChunkMessage): void => {
-    if (!activeSession) return
-    if (chunk.sessionId && chunk.sessionId !== activeSession.sessionId) {
-      return
+  const finalizeSession = (session: ActiveSessionState): void => {
+    clearSessionDrainTimer(session)
+    if (activeSession === session) {
+      activeSession = null
     }
-
-    const session = activeSession
-    try {
-      const pcm =
-        chunk.buffer instanceof ArrayBuffer
-          ? new Float32Array(chunk.buffer)
-          : new Float32Array(
-              (chunk.buffer as ArrayBufferView).buffer,
-              (chunk.buffer as ArrayBufferView).byteOffset,
-              Math.floor((chunk.buffer as ArrayBufferView).byteLength / 4)
-            )
-
-      if (pcm.length === 0) return
-      session.totalSamples += pcm.length
-
-      if (!session.lidResolved) {
-        session.bufferedChunks.push(pcm)
-        session.bufferedSamples += pcm.length
-        if (session.bufferedSamples >= AUTO_DETECT_BUFFER_SAMPLES) {
-          resolveAutoDetectAndOpenSession(session)
-        }
-        return
-      }
-
-      pushPcmToOpenSession(session, pcm)
-    } catch (err) {
-      emitError('AUDIO_PUSH_ERROR', toErrorMessage(err), session.sessionId)
-    }
-  }
-
-  const finishSession = (sessionId: string): void => {
-    if (!activeSession || activeSession.sessionId !== sessionId) {
-      return
-    }
-
-    const session = activeSession
-    activeSession = null
 
     try {
       if (!session.lidResolved) {
@@ -425,6 +415,108 @@ export function createTinyAsrWorkerController(
     }
   }
 
+  const ingestChunkIntoSession = (session: ActiveSessionState, chunk: AudioPortChunkMessage): void => {
+    try {
+      const pcm =
+        chunk.buffer instanceof ArrayBuffer
+          ? new Float32Array(chunk.buffer)
+          : new Float32Array(
+              (chunk.buffer as ArrayBufferView).buffer,
+              (chunk.buffer as ArrayBufferView).byteOffset,
+              Math.floor((chunk.buffer as ArrayBufferView).byteLength / 4)
+            )
+
+      if (pcm.length === 0) return
+      session.totalSamples += pcm.length
+
+      if (!session.lidResolved) {
+        session.bufferedChunks.push(pcm)
+        session.bufferedSamples += pcm.length
+        if (session.bufferedSamples >= AUTO_DETECT_BUFFER_SAMPLES) {
+          resolveAutoDetectAndOpenSession(session)
+        }
+        return
+      }
+
+      pushPcmToOpenSession(session, pcm)
+    } catch (err) {
+      emitError('AUDIO_PUSH_ERROR', toErrorMessage(err), session.sessionId)
+    }
+  }
+
+  const bufferPreSessionChunk = (chunk: AudioPortChunkMessage): void => {
+    preSessionChunks.push(chunk)
+    if (preSessionChunks.length > PRE_SESSION_BUFFER_MAX_CHUNKS) {
+      preSessionChunks.splice(0, preSessionChunks.length - PRE_SESSION_BUFFER_MAX_CHUNKS)
+    }
+  }
+
+  const drainPreSessionChunks = (session: ActiveSessionState): void => {
+    if (preSessionChunks.length === 0) return
+    const buffered = preSessionChunks
+    preSessionChunks = []
+    for (const bufferedChunk of buffered) {
+      // Drop stale chunks from an aborted/previous session — only the exact
+      // session match (or untagged chunks) may attach to the new session.
+      if (bufferedChunk.sessionId && bufferedChunk.sessionId !== session.sessionId) {
+        continue
+      }
+      ingestChunkIntoSession(session, bufferedChunk)
+    }
+  }
+
+  const handleAudioChunk = (chunk: AudioPortChunkMessage): void => {
+    if (!activeSession) {
+      // Capture starts before start_session arrives (and during worker init):
+      // hold early PCM instead of dropping it so leading speech is never lost.
+      bufferPreSessionChunk(chunk)
+      return
+    }
+    if (chunk.sessionId && chunk.sessionId !== activeSession.sessionId) {
+      return
+    }
+    ingestChunkIntoSession(activeSession, chunk)
+  }
+
+  const handleAudioEos = (eos: AudioPortEosMessage): void => {
+    if (!activeSession) return
+    if (eos.sessionId && eos.sessionId !== activeSession.sessionId) {
+      return
+    }
+
+    const session = activeSession
+    session.eosReceived = true
+    if (session.finishRequested) {
+      finalizeSession(session)
+    }
+  }
+
+  const finishSession = (sessionId: string): void => {
+    if (!activeSession || activeSession.sessionId !== sessionId) {
+      return
+    }
+
+    const session = activeSession
+    session.finishRequested = true
+
+    // If EOS already arrived on audioPort (or no audioPort is attached, e.g. unit tests),
+    // finalize immediately with zero added delay. Otherwise wait briefly for the flushed
+    // worklet tail + in-band EOS sentinel on audioPort so trailing words are never clipped.
+    if (session.eosReceived || audioPort === null) {
+      finalizeSession(session)
+      return
+    }
+
+    if (session.finishDrainTimer === null) {
+      session.finishDrainTimer = setTimeout(() => {
+        session.finishDrainTimer = null
+        if (activeSession === session) {
+          finalizeSession(session)
+        }
+      }, EOS_DRAIN_TIMEOUT_MS)
+    }
+  }
+
   const attachAudioPort = (port: MessagePortMain): void => {
     if (audioPort && audioPort !== port) {
       try {
@@ -439,18 +531,33 @@ export function createTinyAsrWorkerController(
     port.on('message', (event: ElectronMessageEvent) => {
       if (isAudioPortChunkMessage(event.data)) {
         handleAudioChunk(event.data)
+      } else if (isAudioPortEosMessage(event.data)) {
+        handleAudioEos(event.data)
       }
     })
     port.on('close', () => {
       if (audioPort === port) {
         audioPort = null
+        if (activeSession?.finishRequested) {
+          finalizeSession(activeSession)
+        }
       }
     })
     port.start()
   }
 
-  const dispose = async (): Promise<void> => {
+  const disposeRuntime = async (): Promise<void> => {
     releaseActiveSession()
+    if (runtime) {
+      const target = runtime
+      runtime = null
+      await target.dispose()
+    }
+    loadedPack = null
+  }
+
+  const dispose = async (): Promise<void> => {
+    await disposeRuntime()
     if (audioPort) {
       try {
         audioPort.removeAllListeners('message')
@@ -460,12 +567,6 @@ export function createTinyAsrWorkerController(
       }
       audioPort = null
     }
-    if (runtime) {
-      const target = runtime
-      runtime = null
-      await target.dispose()
-    }
-    loadedPack = null
   }
 
   const handleControlMessage = async (message: WorkerControlRequest): Promise<void> => {
@@ -473,7 +574,8 @@ export function createTinyAsrWorkerController(
       switch (message.type) {
         case 'init': {
           const warmupStart = performance.now()
-          await dispose()
+          // Preserve attached audioPort across init/re-init — only dispose runtime & active session.
+          await disposeRuntime()
 
           const { payload } = message
           modelsDir = payload.modelsDir
@@ -596,6 +698,7 @@ export function createTinyAsrWorkerController(
   return {
     handleControlMessage,
     handleAudioChunk,
+    handleAudioEos,
     attachAudioPort,
     dispose
   }

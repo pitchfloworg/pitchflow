@@ -20,11 +20,16 @@ export interface KeyHookBridgeOptions {
   onError?: (err: Error) => void
 }
 
+export interface KeyHookRecordingStateOptions {
+  handsFree?: boolean
+  clearHandsFree?: boolean
+}
+
 export interface KeyHookBridge {
   start: () => void
   stop: () => Promise<void>
   configure: (cfg: KeyHookConfig) => void
-  setRecordingState: (isRecording: boolean) => void
+  setRecordingState: (isRecording: boolean, opts?: KeyHookRecordingStateOptions) => void
   checkPermissions: () => Promise<KeyHookPermissionStatus>
   onEvent: (listener: (ev: KeyHookEvent) => void) => () => void
   isRunning: () => boolean
@@ -356,9 +361,19 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
     sendCommand({ cmd: 'configure', ...cfg })
   }
 
-  const setRecordingState = (isRecording: boolean): void => {
+  const setRecordingState = (
+    isRecording: boolean,
+    opts?: KeyHookRecordingStateOptions
+  ): void => {
     lastRecordingState = isRecording
-    sendCommand({ cmd: 'set_recording_state', isRecording })
+    sendCommand({
+      cmd: 'set_recording_state',
+      isRecording,
+      ...(typeof opts?.handsFree === 'boolean' ? { handsFree: opts.handsFree } : {}),
+      ...(typeof opts?.clearHandsFree === 'boolean'
+        ? { clearHandsFree: opts.clearHandsFree }
+        : {})
+    })
   }
 
   const checkPermissions = (): Promise<KeyHookPermissionStatus> => {

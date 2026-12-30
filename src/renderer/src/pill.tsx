@@ -1,4 +1,4 @@
-import '@fontsource-variable/plus-jakarta-sans/wght.css'
+import '@fontsource-variable/urbanist/wght.css'
 import '@fontsource-variable/jetbrains-mono/wght.css'
 import '@/styles/globals.css'
 import './components/pill/pill.css'
@@ -71,9 +71,15 @@ function PillApp(): JSX.Element {
       if (cmd.action === 'stop') {
         lastWhisperRef.current = null
         setLiveAudio(INACTIVE_AUDIO_METER)
-        void bridge.stop({ soundChimes: cmd.soundChimes })
+        void bridge.stop({
+          ...(cmd.sessionId !== undefined ? { sessionId: cmd.sessionId } : {}),
+          ...(cmd.soundChimes !== undefined ? { soundChimes: cmd.soundChimes } : {}),
+          ...(cmd.cancelled !== undefined ? { cancelled: cmd.cancelled } : {})
+        })
       }
     })
+
+    window.pitchflowPill?.signalReady()
 
     return () => {
       unsubscribe?.()

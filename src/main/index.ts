@@ -345,6 +345,13 @@ const bootstrap = (): void => {
       },
       onPillAudioStatus: (status) => {
         dictationCtrl.handlePillAudioStatus(status)
+      },
+      onPillReady: () => {
+        const pillWin = windows.getPillWindow()
+        if (pillWin && !pillWin.isDestroyed()) {
+          asr.attachAudioRenderer(pillWin.webContents)
+        }
+        dictationCtrl.syncIdleMode()
       }
     })
 

@@ -38,6 +38,7 @@ export const IPC_CHANNELS = {
   PILL_STATE_EVENT: 'pill:state',
   PILL_AUDIO_COMMAND_EVENT: 'pill:audio-command',
   PILL_AUDIO_STATUS: 'pill:audio-status',
+  PILL_READY: 'pill:ready',
   PILL_ASR_AUDIO_PORT: 'asr-audio-port',
 
   E2E_SIMULATE_DICTATION: 'e2e:simulate-dictation',

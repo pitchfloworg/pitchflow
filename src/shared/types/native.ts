@@ -25,7 +25,12 @@ export interface KeyHookPermissionStatus {
 
 export type KeyHookCommand =
   | ({ cmd: 'configure' } & KeyHookConfig)
-  | { cmd: 'set_recording_state'; isRecording: boolean }
+  | {
+      cmd: 'set_recording_state'
+      isRecording: boolean
+      handsFree?: boolean
+      clearHandsFree?: boolean
+    }
   | { cmd: 'check_permissions' }
   | { cmd: 'quit' }
 

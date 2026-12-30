@@ -346,7 +346,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     windowManager.sendPillState(buildActivePayload(phase, currentSettings))
   }
 
-  const abortStartingSessionSilently = (): void => {
+  const abortStartingSessionSilently = (clearHandsFree = false): void => {
+    const sessionId = activeSessionId
     startSequence += 1
     isStartingSession = false
     clearPartialTimer()
@@ -359,7 +360,15 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     whisperLive = false
     whisperUsedInSession = false
     phase = 'idle'
-    keyHook.setRecordingState(false)
+    if (sessionId) {
+      windowManager.sendPillAudioCommand({
+        action: 'stop',
+        sessionId,
+        soundChimes: false,
+        cancelled: true
+      })
+    }
+    keyHook.setRecordingState(false, clearHandsFree ? { clearHandsFree: true } : undefined)
     tray.setRecording(false)
     tray.setStatusLabel('Ready')
     windowManager.setPillInteractive(false)
@@ -386,13 +395,14 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     windowManager.sendPillAudioCommand({
       action: 'stop',
       ...(sessionId ? { sessionId } : {}),
-      soundChimes: false
+      soundChimes: false,
+      cancelled: true
     })
     if (sessionId) {
       asrController.cancelSession(sessionId)
     }
 
-    keyHook.setRecordingState(false)
+    keyHook.setRecordingState(false, { clearHandsFree: true })
     tray.setRecording(false)
     tray.setStatusLabel('Ready')
     windowManager.setPillInteractive(false)
@@ -409,6 +419,9 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     const settings = db.settings.get()
     const modelsStatus = modelManager.checkModelsReady()
     if (!modelsStatus.ready) {
+      if (mode === 'handsfree') {
+        keyHook.setRecordingState(false, { clearHandsFree: true })
+      }
       flashError('Model not ready', ERROR_FLASH_MS)
       return
     }
@@ -416,6 +429,9 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     const catalog = modelManager.getCatalog()
     const primaryPack = resolvePrimaryInstalledPack(settings.primaryLanguage, catalog, modelsStatus)
     if (!primaryPack) {
+      if (mode === 'handsfree') {
+        keyHook.setRecordingState(false, { clearHandsFree: true })
+      }
       flashError('Model not ready', ERROR_FLASH_MS)
       return
     }
@@ -436,17 +452,42 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     whisperLive = alwaysWhisper
     whisperUsedInSession = alwaysWhisper
 
-    keyHook.setRecordingState(true)
+    keyHook.setRecordingState(true, mode === 'handsfree' ? { handsFree: true } : undefined)
     tray.setRecording(true)
     tray.setStatusLabel(mode === 'handsfree' ? 'Hands-Free Listening…' : 'Listening…')
+
+    // Start pill capture IMMEDIATELY (in parallel with context fetch + ASR session
+    // setup) so mic/worklet startup overlaps prep work. The worker buffers
+    // pre-session PCM and attaches it once start_session arrives — no early
+    // speech is lost even if the session opens after the first chunks.
+    windowManager.sendPillAudioCommand({
+      action: 'start',
+      sessionId,
+      whisperMode: settings.whisperMode,
+      preferredDeviceId: settings.preferredMicDeviceId,
+      smartAirpodsFallback: settings.smartAirpodsMicFallback,
+      soundChimes: settings.soundChimes
+    })
 
     const ctx = await fetchContextWithBudget(pasteBridge, CONTEXT_TIMEOUT_MS)
 
     if (disposed || mySeq !== startSequence || activeSessionId !== sessionId) {
+      windowManager.sendPillAudioCommand({
+        action: 'stop',
+        sessionId,
+        soundChimes: false,
+        cancelled: true
+      })
       return
     }
     if (phase !== 'listening' && phase !== 'handsfree') {
       isStartingSession = false
+      windowManager.sendPillAudioCommand({
+        action: 'stop',
+        sessionId,
+        soundChimes: false,
+        cancelled: true
+      })
       return
     }
 
@@ -532,15 +573,6 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     asrController.startSession(sessionPayload)
 
     sendActivePillState(settings)
-
-    windowManager.sendPillAudioCommand({
-      action: 'start',
-      sessionId,
-      whisperMode: settings.whisperMode,
-      preferredDeviceId: settings.preferredMicDeviceId,
-      smartAirpodsFallback: settings.smartAirpodsMicFallback,
-      soundChimes: settings.soundChimes
-    })
   }
 
   const stopAndFinish = (): void => {
@@ -549,6 +581,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       return
     }
 
+    const wasHandsFree = phase === 'handsfree'
     const sessionId = activeSessionId
     const settings = db.settings.get()
 
@@ -561,7 +594,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       sessionId,
       soundChimes: settings.soundChimes
     })
-    keyHook.setRecordingState(false)
+    keyHook.setRecordingState(false, wasHandsFree ? { clearHandsFree: true } : undefined)
     tray.setRecording(false)
     tray.setStatusLabel('Transcribing…')
     windowManager.setPillInteractive(false)
@@ -579,6 +612,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       activeSessionId = null
       activeContext = null
       phase = 'idle'
+      keyHook.setRecordingState(false, { clearHandsFree: true })
       tray.setStatusLabel('Ready')
       flashError('Transcription timed out', ERROR_FLASH_MS)
     }, FINISH_TIMEOUT_MS)
@@ -892,9 +926,10 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     windowManager.sendPillAudioCommand({
       action: 'stop',
       sessionId,
-      soundChimes: false
+      soundChimes: false,
+      cancelled: true
     })
-    keyHook.setRecordingState(false)
+    keyHook.setRecordingState(false, { clearHandsFree: true })
     tray.setRecording(false)
     tray.setStatusLabel('Ready')
     windowManager.setPillInteractive(false)
@@ -927,7 +962,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       case 'hotkey_up': {
         if (phase === 'listening') {
           if (isStartingSession) {
-            abortStartingSessionSilently()
+            abortStartingSessionSilently(false)
             return
           }
           stopAndFinish()
@@ -939,6 +974,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         if (ev.active) {
           if (phase === 'listening') {
             phase = 'handsfree'
+            keyHook.setRecordingState(true, { handsFree: true })
             tray.setStatusLabel('Hands-Free Listening…')
             if (!isStartingSession) {
               sendActivePillState()
@@ -953,7 +989,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
           }
         } else if (phase === 'handsfree') {
           if (isStartingSession) {
-            abortStartingSessionSilently()
+            abortStartingSessionSilently(true)
             return
           }
           stopAndFinish()
@@ -994,7 +1030,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         if (sessionId) {
           asrController.cancelSession(sessionId)
         }
-        keyHook.setRecordingState(false)
+        keyHook.setRecordingState(false, { clearHandsFree: true })
         tray.setRecording(false)
         tray.setStatusLabel('Ready')
         windowManager.setPillInteractive(false)
@@ -1025,7 +1061,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
   const confirmHandsFree = (): void => {
     if (phase === 'handsfree') {
       if (isStartingSession) {
-        abortStartingSessionSilently()
+        abortStartingSessionSilently(true)
         return
       }
       stopAndFinish()
@@ -1041,7 +1077,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
   const toggleHandsFreeFromTray = (): void => {
     if (phase === 'handsfree') {
       if (isStartingSession) {
-        abortStartingSessionSilently()
+        abortStartingSessionSilently(true)
         return
       }
       stopAndFinish()
@@ -1049,6 +1085,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     }
     if (phase === 'listening') {
       phase = 'handsfree'
+      keyHook.setRecordingState(true, { handsFree: true })
       tray.setStatusLabel('Hands-Free Listening…')
       if (!isStartingSession) {
         sendActivePillState()

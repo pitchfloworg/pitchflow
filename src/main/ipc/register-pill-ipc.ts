@@ -31,7 +31,8 @@ export const registerPillIpc = (ctx: IpcRegistrarContext): (() => void) => {
     onPillSetInteractive,
     onPillHandsFreeConfirm,
     onPillHandsFreeCancel,
-    onPillAudioStatus
+    onPillAudioStatus,
+    onPillReady
   } = ctx
 
   ipcMain.on(IPC_CHANNELS.PILL_SET_INTERACTIVE, (_event, interactive) => {
@@ -53,10 +54,15 @@ export const registerPillIpc = (ctx: IpcRegistrarContext): (() => void) => {
     }
   })
 
+  ipcMain.on(IPC_CHANNELS.PILL_READY, () => {
+    onPillReady?.()
+  })
+
   return () => {
     ipcMain.removeAllListeners(IPC_CHANNELS.PILL_SET_INTERACTIVE)
     ipcMain.removeAllListeners(IPC_CHANNELS.PILL_HANDSFREE_CONFIRM)
     ipcMain.removeAllListeners(IPC_CHANNELS.PILL_HANDSFREE_CANCEL)
     ipcMain.removeAllListeners(IPC_CHANNELS.PILL_AUDIO_STATUS)
+    ipcMain.removeAllListeners(IPC_CHANNELS.PILL_READY)
   }
 }
