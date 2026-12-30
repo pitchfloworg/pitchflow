@@ -208,7 +208,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
   let activeLanguage = 'en'
   let activeCodeSpeak = false
   let activeBpeCount = 0
-  let whisperDetected = false
+  let whisperLive = false
+  let whisperUsedInSession = false
   let activeGhostText = ''
   let activeStartedAt = 0
   let processingStartedAt = 0
@@ -276,7 +277,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     status,
     language: activeLanguage,
     codeSpeakActive: activeCodeSpeak,
-    whisperActive: whisperDetected,
+    whisperActive: whisperLive,
     ghostText: activeGhostText,
     startedAt: activeStartedAt,
     idleMode: settings.pillIdleMode,
@@ -355,7 +356,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     activeGhostText = ''
     activeCodeSpeak = false
     activeBpeCount = 0
-    whisperDetected = false
+    whisperLive = false
+    whisperUsedInSession = false
     phase = 'idle'
     keyHook.setRecordingState(false)
     tray.setRecording(false)
@@ -377,7 +379,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     activeGhostText = ''
     activeCodeSpeak = false
     activeBpeCount = 0
-    whisperDetected = false
+    whisperLive = false
+    whisperUsedInSession = false
     phase = 'idle'
 
     windowManager.sendPillAudioCommand({
@@ -427,8 +430,11 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     activeCodeSpeak = false
     activeBpeCount = 0
     activeGhostText = ''
+    lastPartialSentAt = 0
     activeStartedAt = Date.now()
-    whisperDetected = settings.whisperMode === 'always'
+    const alwaysWhisper = settings.whisperMode === 'always'
+    whisperLive = alwaysWhisper
+    whisperUsedInSession = alwaysWhisper
 
     keyHook.setRecordingState(true)
     tray.setRecording(true)
@@ -493,7 +499,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
           threads: settings.asrThreads,
           defaultPackFile: primaryPack.rawFile,
           enableTinyPar: true,
-          enableTinyLid: modelsStatus.hasTinyLid
+          enableTinyLid: true
         })
         .catch((err) => {
           console.error(
@@ -836,12 +842,14 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     const ctx = activeContext
     const codeSpeakActive = activeCodeSpeak
     const bpeCount = activeBpeCount
-    const whisperUsed = whisperDetected
+    const whisperUsed = whisperUsedInSession
     const procStartedAt = processingStartedAt
 
     activeSessionId = null
     activeContext = null
     activeGhostText = ''
+    whisperLive = false
+    whisperUsedInSession = false
 
     void processFinalResult(
       payload,
@@ -876,6 +884,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     activeSessionId = null
     activeContext = null
     activeGhostText = ''
+    whisperLive = false
+    whisperUsedInSession = false
     isStartingSession = false
     phase = 'idle'
 
@@ -977,6 +987,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         activeSessionId = null
         activeContext = null
         activeGhostText = ''
+        whisperLive = false
+        whisperUsedInSession = false
         phase = 'idle'
 
         if (sessionId) {
@@ -997,9 +1009,14 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       (phase === 'listening' || phase === 'handsfree')
     ) {
       const settings = db.settings.get()
-      const nextWhisper = settings.whisperMode === 'always' || status.whisperActive
-      if (nextWhisper !== whisperDetected) {
-        whisperDetected = nextWhisper
+      const nextWhisperLive =
+        settings.whisperMode === 'always' ||
+        (settings.whisperMode === 'auto' && status.whisperActive)
+      if (nextWhisperLive) {
+        whisperUsedInSession = true
+      }
+      if (nextWhisperLive !== whisperLive) {
+        whisperLive = nextWhisperLive
         sendActivePillState(settings)
       }
     }

@@ -158,7 +158,6 @@ const bootstrap = (): void => {
       }
     })
 
-    const initialModelsSnap = modelManager.checkModelsReady()
     const initialPackFile = resolvePrimaryPackFile(modelManager, initialSettings.primaryLanguage)
 
     const asr = createAsrController({
@@ -166,7 +165,7 @@ const bootstrap = (): void => {
       threads: initialSettings.asrThreads,
       defaultPackFile: initialPackFile,
       enableTinyPar: true,
-      enableTinyLid: initialModelsSnap.hasTinyLid
+      enableTinyLid: true
     })
     asrController = asr
 
@@ -267,14 +266,13 @@ const bootstrap = (): void => {
 
       if ('asrThreads' in patch && asr.isRunning() && !isE2e) {
         const currentPack = resolvePrimaryPackFile(modelManager, updated.primaryLanguage)
-        const snap = modelManager.checkModelsReady()
         void asr
           .start({
             modelsDir,
             threads: updated.asrThreads,
             defaultPackFile: currentPack,
             enableTinyPar: true,
-            enableTinyLid: snap.hasTinyLid
+            enableTinyLid: true
           })
           .catch((err) => {
             console.error(
@@ -300,7 +298,7 @@ const bootstrap = (): void => {
               threads: currentSettings.asrThreads,
               defaultPackFile: packFile,
               enableTinyPar: true,
-              enableTinyLid: snap.hasTinyLid
+              enableTinyLid: true
             })
             .catch((err) => {
               console.error(
@@ -393,7 +391,7 @@ const bootstrap = (): void => {
           threads: initialSettings.asrThreads,
           defaultPackFile: packFile,
           enableTinyPar: true,
-          enableTinyLid: snap.hasTinyLid
+          enableTinyLid: true
         })
         .catch((err) => {
           console.error(

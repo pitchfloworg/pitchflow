@@ -92,6 +92,9 @@ export type WorkerControlResponse =
         loadedPack: string | null
         mtEnabled: boolean
         threads: number
+        hasVad?: boolean
+        hasTinyPar?: boolean
+        hasTinyLid?: boolean
       }
     }
 

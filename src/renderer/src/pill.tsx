@@ -99,7 +99,7 @@ function PillApp(): JSX.Element {
       ? {
           ...baseState,
           levels: liveAudio.levels,
-          whisperActive: liveAudio.whisperActive
+          whisperActive: baseState.whisperActive || liveAudio.whisperActive
         }
       : baseState
 

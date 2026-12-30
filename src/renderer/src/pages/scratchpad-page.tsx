@@ -129,12 +129,20 @@ export function ScratchpadPage(): JSX.Element {
 
           <Separator orientation="vertical" className="h-3.5" />
 
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1.5">
             <Sparkles aria-hidden="true" className="size-3 text-[var(--brand)]" />
             <span>Active BPE Terms</span>
             <strong data-testid="scratchpad-bpe-terms" className="font-medium text-foreground">
               {dictionary.length} custom
             </strong>
+            {stats.lastBpeTermsCount > 0 && (
+              <span
+                data-testid="scratchpad-last-bpe-count"
+                className="rounded bg-[var(--brand-soft)] px-1.5 py-px text-[10px] font-medium text-[var(--brand)]"
+              >
+                BPE +{stats.lastBpeTermsCount}
+              </span>
+            )}
           </span>
         </div>
 

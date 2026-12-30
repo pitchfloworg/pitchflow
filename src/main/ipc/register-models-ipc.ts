@@ -22,12 +22,13 @@ export const registerModelsIpc = (ctx: IpcRegistrarContext): (() => void) => {
     typeof packId === 'string' ? modelManager.cancelDownload(packId) : false
   )
 
-  ipcMain.handle(IPC_CHANNELS.MODELS_REMOVE, (_event, packId) => {
+  ipcMain.handle(IPC_CHANNELS.MODELS_REMOVE, async (_event, packId) => {
     if (typeof packId !== 'string' || packId.trim().length === 0) {
       throw new Error('Model pack ID must be a non-empty string')
     }
     const snapshot = modelManager.removeModel(packId)
     invalidate(['models', 'engine'])
+    await onModelsChanged?.()
     return snapshot
   })
 

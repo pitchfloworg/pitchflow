@@ -567,7 +567,10 @@ export function createTinyAsrWorkerController(
             payload: {
               loadedPack,
               mtEnabled: runtime?.isMtEnabled() ?? false,
-              threads: runtime?.getThreads() ?? 1
+              threads: runtime?.getThreads() ?? 1,
+              hasVad,
+              hasTinyPar,
+              hasTinyLid
             }
           })
           return

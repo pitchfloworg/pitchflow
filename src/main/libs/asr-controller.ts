@@ -217,7 +217,10 @@ function parseWorkerResponse(message: unknown): WorkerControlResponse | null {
         payload: {
           loadedPack: payload.loadedPack,
           mtEnabled: payload.mtEnabled,
-          threads: payload.threads
+          threads: payload.threads,
+          ...(typeof payload.hasVad === 'boolean' ? { hasVad: payload.hasVad } : {}),
+          ...(typeof payload.hasTinyPar === 'boolean' ? { hasTinyPar: payload.hasTinyPar } : {}),
+          ...(typeof payload.hasTinyLid === 'boolean' ? { hasTinyLid: payload.hasTinyLid } : {})
         }
       }
     }
@@ -527,7 +530,16 @@ export const createAsrController = (options: AsrControllerOptions = {}): AsrCont
         updateStatus({
           loadedPack: response.payload.loadedPack,
           mtEnabled: response.payload.mtEnabled,
-          threads: response.payload.threads
+          threads: response.payload.threads,
+          ...(typeof response.payload.hasVad === 'boolean'
+            ? { hasVad: response.payload.hasVad }
+            : {}),
+          ...(typeof response.payload.hasTinyPar === 'boolean'
+            ? { hasTinyPar: response.payload.hasTinyPar }
+            : {}),
+          ...(typeof response.payload.hasTinyLid === 'boolean'
+            ? { hasTinyLid: response.payload.hasTinyLid }
+            : {})
         })
         break
       }
