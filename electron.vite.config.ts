@@ -28,6 +28,7 @@ export default defineConfig({
       }
     },
     build: {
+      isolatedEntries: true,
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),

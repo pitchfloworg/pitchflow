@@ -252,7 +252,7 @@ export function DictionaryPage(): JSX.Element {
                 ref={termInputRef}
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                placeholder="Term (e.g. TinyASR, PitchFlow)"
+                placeholder="Term (e.g. TinyASR)"
                 aria-label="Dictionary term"
                 data-testid="dictionary-term-input"
                 className="h-8 border-border bg-background text-[12.5px] shadow-none"
@@ -261,7 +261,7 @@ export function DictionaryPage(): JSX.Element {
               <Input
                 value={replacement}
                 onChange={(event) => setReplacement(event.target.value)}
-                placeholder="Replacement (optional, e.g. shadcn/ui)"
+                placeholder="Replace with…"
                 aria-label="Optional replacement"
                 data-testid="dictionary-replacement-input"
                 className="h-8 border-border bg-background text-[12.5px] shadow-none"

@@ -335,11 +335,11 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
   return (
     <section
       aria-label="Microphone and Hotkey Check"
-      className="flex h-full w-full flex-col justify-between px-6 py-5"
+      className="flex h-full w-full flex-col justify-between px-6 py-3.5"
     >
       <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-center">
-        <div className="mb-4">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="mb-2.5">
+          <div className="mb-1 flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] font-medium tracking-[0.14em] text-[var(--ink-tertiary)] uppercase">
               Step 04 · Mic &amp; Hotkey
             </span>
@@ -348,18 +348,18 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
             </span>
           </div>
 
-          <h2 className="font-serif text-[28px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+          <h2 className="font-serif text-[25px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
             Check your mic &amp; trigger key.
           </h2>
-          <p className="mt-1.5 text-[13px] leading-[1.5] text-muted-foreground">
+          <p className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground">
             Pick your microphone and tap your push-to-talk key once to feel it respond.
           </p>
         </div>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2.5">
           {/* Card 1: Microphone Check & 24-Bar Signal Vermilion VU Meter */}
           <Card className="gap-0 border-border py-0 shadow-none">
-            <CardContent className="flex flex-col gap-3 p-4">
+            <CardContent className="flex flex-col gap-2.5 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <div className="flex size-7 items-center justify-center rounded-md border border-border bg-muted text-foreground">
@@ -401,7 +401,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                 </Button>
               </div>
 
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2">
                 <Select value={selectedMicValue} onValueChange={handleMicChange}>
                   <SelectTrigger
                     size="sm"
@@ -425,9 +425,9 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                 <div
                   aria-label="Microphone level meter"
                   data-testid="onboarding-vu-meter"
-                  className="flex flex-col gap-1.5 rounded-lg border border-border/80 bg-muted/60 px-3 py-2"
+                  className="flex flex-col gap-1 rounded-lg border border-border/80 bg-muted/60 px-3 py-1.5"
                 >
-                  <div className="flex h-5 items-center gap-[3px]">
+                  <div className="flex h-4 items-center gap-[3px]">
                     {vuBars.map((intensity, idx) => {
                       const isLit = isTestingMic && intensity > 0.04
                       const isHotZone = idx >= VU_BAR_COUNT - 4
@@ -481,7 +481,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
 
           {/* Card 2: Interactive Mac Keycap Hotkey Tester */}
           <Card className="gap-0 border-border py-0 shadow-none">
-            <CardContent className="flex flex-col gap-3 p-4">
+            <CardContent className="flex flex-col gap-2.5 p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <div className="flex size-7 items-center justify-center rounded-md border border-border bg-muted text-foreground">
@@ -517,7 +517,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
               </div>
 
               {/* Tactile Keycap Stage */}
-              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border/80 bg-muted/50 px-4 py-3">
+              <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-muted/50 px-4 py-2">
                 <div className="flex items-center gap-2" data-testid="onboarding-hotkey-stage">
                   {activeTokens.map((token, idx) => (
                     <div key={`${settings.hotkey}-${token}`} className="flex items-center gap-2">
@@ -573,7 +573,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
         </div>
       </div>
 
-      <footer className="mx-auto flex w-full max-w-[520px] items-center justify-between pt-4">
+      <footer className="mx-auto flex w-full max-w-[520px] items-center justify-between pt-2.5">
         <Button type="button" variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
           <ArrowLeft className="size-3.5" aria-hidden="true" />
           Back

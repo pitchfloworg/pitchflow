@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX, ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type JSX, type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import {
   DASHBOARD_NAV_ITEMS,
@@ -30,6 +30,13 @@ export function DashboardShell({
   children
 }: DashboardShellProps): JSX.Element {
   const currentTitle = VIEW_TITLE_MAP[activeView]
+  const mainRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (mainRef.current !== null) {
+      mainRef.current.scrollTop = 0
+    }
+  }, [activeView])
 
   return (
     <div
@@ -60,7 +67,9 @@ export function DashboardShell({
           </span>
         </header>
 
-        <main className="flex-1 overflow-y-auto px-6 pt-3 pb-6">{children}</main>
+        <main ref={mainRef} className="flex-1 overflow-y-auto px-6 pt-3 pb-6">
+          {children}
+        </main>
       </div>
     </div>
   )
