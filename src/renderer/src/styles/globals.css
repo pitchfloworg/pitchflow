@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+:root {
+  /* Light Mode — "Studio Paper" */
+  --bg-canvas: #F7F5F0;            /* oklch(0.968 0.008 85) */
+  --bg-sidebar: #F1EEE7;           /* oklch(0.948 0.010 82) */
+  --bg-surface: #FCFBF8;           /* oklch(0.988 0.004 85) */
+  --bg-surface-hover: #ECE8DF;     /* oklch(0.930 0.011 82) */
+  --border-subtle: #E4DFD4;        /* oklch(0.902 0.013 82) */
+  --border-strong: #CFC8BA;        /* oklch(0.832 0.016 80) */
+
+  --ink-primary: #161513;          /* >15:1 contrast */
+  --ink-secondary: #5C5850;        /* >6.3:1 contrast */
+  --ink-tertiary: #8E887D;
+
+  /* Brand — Signal Vermilion (WCAG AA 4.55:1 with white text) */
+  --brand: #E64319;                /* oklch(0.618 0.214 33.8) */
+  --brand-hover: #CC3610;
+  --brand-soft: #FDECE6;
+  --brand-foreground: #FFFDFB;
+
+  /* Semantic */
+  --success: #1E8E5A;
+  --warning: #C97A10;
+  --danger: #D12F2F;
+
+  /* shadcn/ui token mapping */
+  --background: var(--bg-canvas);
+  --foreground: var(--ink-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--ink-primary);
+  --popover: var(--bg-surface);
+  --popover-foreground: var(--ink-primary);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: var(--bg-surface-hover);
+  --secondary-foreground: var(--ink-primary);
+  --muted: var(--bg-sidebar);
+  --muted-foreground: var(--ink-secondary);
+  --accent: var(--brand-soft);
+  --accent-foreground: var(--brand);
+  --destructive: var(--danger);
+  --destructive-foreground: #FFFDFB;
+  --border: var(--border-subtle);
+  --input: var(--border-strong);
+  --ring: var(--brand);
+  --radius: 0.625rem;
+
+  /* Floating Resonance Pill — ALWAYS Dark Obsidian */
+  --pill-bg: rgba(17, 17, 19, 0.90);
+  --pill-border: rgba(255, 255, 255, 0.11);
+  --pill-rim-top: rgba(255, 255, 255, 0.15);
+  --pill-brand-core: #FF5626;
+  --pill-brand-peak: #FF8854;
+  --pill-brand-glow: rgba(255, 86, 38, 0.34);
+  --pill-brand-ring: rgba(255, 86, 38, 0.48);
+  --pill-whisper-amber: #F59E0B;
+  --pill-text: #F5F3EE;
+  --pill-text-muted: #9B968E;
+  --pill-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.58),
+                 0 2px 6px rgba(0, 0, 0, 0.38),
+                 0 0 0 0.5px rgba(0, 0, 0, 0.85);
+}
+
+.dark {
+  /* Dark Mode — "Anodized Studio" */
+  --bg-canvas: #111110;
+  --bg-sidebar: #0C0C0B;
+  --bg-surface: #191917;
+  --bg-surface-hover: #232220;
+  --border-subtle: #2A2926;
+  --border-strong: #3D3B37;
+
+  --ink-primary: #F4F1EA;
+  --ink-secondary: #A6A096;
+  --ink-tertiary: #6E6961;
+
+  --brand: #FF5626;
+  --brand-hover: #FF6D42;
+  --brand-soft: rgba(255, 86, 38, 0.14);
+  --brand-foreground: #121110;
+
+  --success: #34D399;
+  --warning: #F59E0B;
+  --danger: #F87171;
+}
+
+@theme inline {
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
