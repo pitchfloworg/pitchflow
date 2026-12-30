@@ -1,13 +1,408 @@
-import { app } from 'electron'
+import { resolve } from 'node:path'
+import { app, clipboard, ipcMain } from 'electron'
+import { findPackForLanguage } from '@shared/constants/models'
+import type { AppSettings } from '@shared/types/settings'
+import { registerAllIpc } from './ipc/register-all-ipc'
+import { createAsrController, type AsrController } from './libs/asr-controller'
+import { createDatabase, type PitchFlowDatabase } from './libs/db'
+import { createDictationController, type DictationController } from './libs/dictation-controller'
+import { createModelManager, type ModelManager } from './libs/model-manager'
+import { createPermissionsService } from './libs/permissions'
+import { createKeyHookBridge, type KeyHookBridge } from './libs/swift-key-hook'
+import { createPasteBridge } from './libs/swift-paste'
+import { createTrayController, type TrayController } from './libs/tray'
+import { createWindowManager, type WindowManager } from './libs/windows'
+import { getDatabasePath, getModelsDir } from './utils/paths'
 
-// Phase 0 stub — the full fast-boot lifecycle (single-instance guard, DB,
-// KeyHook, Tray, Pill, lazy Dashboard, background WASM warmup) lands in
-// Phase 5. This stub only guarantees a compiling, bootable Main entry.
-function bootstrap(): void {
-  const gotLock = app.requestSingleInstanceLock()
-  if (!gotLock) {
-    app.quit()
+const SHUTDOWN_TIMEOUT_MS = 2000
+
+const configureUserDataPath = (): void => {
+  const override = process.env.PITCHFLOW_USER_DATA?.trim()
+  if (override && override.length > 0) {
+    app.setPath('userData', resolve(override))
   }
+}
+
+const resolvePrimaryPackFile = (
+  modelManager: ModelManager,
+  primaryLanguage: string
+): string | undefined => {
+  const snap = modelManager.checkModelsReady()
+  const installedSet = new Set(snap.installedIds)
+  const preferred = findPackForLanguage(primaryLanguage, snap.installedIds)
+  if (preferred && installedSet.has(preferred.id)) {
+    return preferred.rawFile
+  }
+  const fallback = modelManager
+    .getCatalog()
+    .find((entry) => entry.kind === 'asr' && installedSet.has(entry.id))
+  return fallback?.rawFile
+}
+
+const bootstrap = (): void => {
+  // 1. Apply custom userData path BEFORE app.whenReady() (used by E2E & isolated profiles)
+  configureUserDataPath()
+
+  const isE2e = process.env.PITCHFLOW_E2E === '1'
+
+  // 2. Immediate single-instance lock (skipped under PITCHFLOW_E2E=1 for parallel test runs)
+  if (!isE2e) {
+    const gotLock = app.requestSingleInstanceLock()
+    if (!gotLock) {
+      app.quit()
+      return
+    }
+  }
+
+  let db: PitchFlowDatabase | null = null
+  let asrController: AsrController | null = null
+  let keyHook: KeyHookBridge | null = null
+  let windowManager: WindowManager | null = null
+  let tray: TrayController | null = null
+  let dictation: DictationController | null = null
+  let disposeIpc: (() => void) | null = null
+  let unsubAsrStatus: (() => void) | null = null
+  let isShuttingDown = false
+  let quitReady = false
+
+  app.on('second-instance', () => {
+    windowManager?.openDashboard()
+  })
+
+  app.on('window-all-closed', () => {
+    // Menu-bar accessory stays resident on macOS when the Dashboard closes.
+  })
+
+  app.on('activate', () => {
+    windowManager?.openDashboard()
+  })
+
+  app.on('before-quit', (event) => {
+    if (quitReady) {
+      return
+    }
+    event.preventDefault()
+
+    if (isShuttingDown) {
+      return
+    }
+    isShuttingDown = true
+
+    const cleanup = async (): Promise<void> => {
+      unsubAsrStatus?.()
+      unsubAsrStatus = null
+
+      disposeIpc?.()
+      disposeIpc = null
+
+      dictation?.dispose()
+      dictation = null
+
+      tray?.destroy()
+      tray = null
+
+      windowManager?.destroyAll()
+      windowManager = null
+
+      const stopTasks: Array<Promise<unknown>> = []
+      if (keyHook) {
+        stopTasks.push(keyHook.stop())
+      }
+      if (asrController) {
+        stopTasks.push(asrController.stop())
+      }
+
+      if (stopTasks.length > 0) {
+        await Promise.race([
+          Promise.allSettled(stopTasks),
+          new Promise<void>((resolveTimer) => {
+            setTimeout(resolveTimer, SHUTDOWN_TIMEOUT_MS)
+          })
+        ])
+      }
+
+      keyHook = null
+      asrController = null
+
+      db?.close()
+      db = null
+
+      quitReady = true
+      app.quit()
+    }
+
+    void cleanup()
+  })
+
+  void app.whenReady().then(() => {
+    const modelsDir = getModelsDir()
+    const database = createDatabase(getDatabasePath())
+    db = database
+
+    const initialSettings = database.settings.get()
+    const pasteBridge = createPasteBridge()
+
+    const keyHookBridge = createKeyHookBridge({
+      onError: (err) => {
+        console.error('[main:key-hook]', err.message)
+      }
+    })
+    keyHook = keyHookBridge
+
+    const permissions = createPermissionsService(() => keyHookBridge.checkPermissions())
+
+    const modelManager = createModelManager({
+      modelsDir,
+      onProgress: (progress) => {
+        windowManager?.broadcastModelProgress(progress)
+      }
+    })
+
+    const initialModelsSnap = modelManager.checkModelsReady()
+    const initialPackFile = resolvePrimaryPackFile(modelManager, initialSettings.primaryLanguage)
+
+    const asr = createAsrController({
+      modelsDir,
+      threads: initialSettings.asrThreads,
+      defaultPackFile: initialPackFile,
+      enableTinyPar: true,
+      enableTinyLid: initialModelsSnap.hasTinyLid
+    })
+    asrController = asr
+
+    const windows = createWindowManager({
+      onPillReady: (wc) => {
+        asr.attachAudioRenderer(wc)
+        dictation?.syncIdleMode()
+      }
+    })
+    windowManager = windows
+
+    const trayCtrl = createTrayController({
+      onOpenStudio: () => {
+        windows.openDashboard()
+      },
+      onToggleDictation: () => {
+        dictation?.toggleHandsFreeFromTray()
+      },
+      onOpenModels: () => {
+        windows.openDashboard('models')
+      },
+      onQuit: () => {
+        app.quit()
+      }
+    })
+    tray = trayCtrl
+
+    const dictationCtrl = createDictationController({
+      db: database,
+      modelManager,
+      asrController: asr,
+      keyHook: keyHookBridge,
+      pasteBridge,
+      windowManager: windows,
+      tray: trayCtrl,
+      broadcastInvalidation: (keys) => {
+        windows.broadcastInvalidation(keys)
+      },
+      onHotkeyTestEvent: (ev) => {
+        windows.broadcastHotkeyTestEvent(ev)
+      }
+    })
+    dictation = dictationCtrl
+
+    unsubAsrStatus = asr.onStatusChange((status) => {
+      windows.broadcastInvalidation(['engine'])
+      if (dictationCtrl.getPhase() !== 'idle') return
+
+      if (status.state === 'ready') {
+        trayCtrl.setStatusLabel('Ready')
+      } else if (status.state === 'starting') {
+        trayCtrl.setStatusLabel('Warming up…')
+      } else if (status.state === 'error') {
+        trayCtrl.setStatusLabel('Engine error')
+      }
+    })
+
+    const handleSettingsChanged = (updated: AppSettings, patch: Partial<AppSettings>): void => {
+      if (
+        'hotkey' in patch ||
+        'doubleTapHandsFree' in patch ||
+        'swallowTriggerKey' in patch
+      ) {
+        keyHookBridge.configure({
+          hotkey: updated.hotkey,
+          doubleTapHandsFree: updated.doubleTapHandsFree,
+          swallowTrigger: updated.swallowTriggerKey
+        })
+      }
+
+      if ('launchAtLogin' in patch && !isE2e) {
+        try {
+          app.setLoginItemSettings({ openAtLogin: updated.launchAtLogin })
+        } catch (err) {
+          console.error(
+            '[main] Failed to update login item settings:',
+            err instanceof Error ? err.message : String(err)
+          )
+        }
+      }
+
+      if (
+        'pillIdleMode' in patch ||
+        'pillPosition' in patch ||
+        'primaryLanguage' in patch ||
+        'showGhostSubtitles' in patch ||
+        'showLatencyBadge' in patch
+      ) {
+        dictationCtrl.syncIdleMode()
+      }
+
+      if ('primaryLanguage' in patch && asr.isRunning()) {
+        const nextPack = resolvePrimaryPackFile(modelManager, updated.primaryLanguage)
+        if (nextPack && nextPack !== asr.getStatus().loadedPack) {
+          asr.warmup(nextPack)
+        }
+      }
+
+      if ('asrThreads' in patch && asr.isRunning() && !isE2e) {
+        const currentPack = resolvePrimaryPackFile(modelManager, updated.primaryLanguage)
+        const snap = modelManager.checkModelsReady()
+        void asr
+          .start({
+            modelsDir,
+            threads: updated.asrThreads,
+            defaultPackFile: currentPack,
+            enableTinyPar: true,
+            enableTinyLid: snap.hasTinyLid
+          })
+          .catch((err) => {
+            console.error(
+              '[main] Failed to restart ASR worker after thread change:',
+              err instanceof Error ? err.message : String(err)
+            )
+          })
+      }
+    }
+
+    const handleModelsChanged = (): void => {
+      const snap = modelManager.checkModelsReady()
+      const currentSettings = database.settings.get()
+      const packFile = resolvePrimaryPackFile(modelManager, currentSettings.primaryLanguage)
+
+      if (snap.ready) {
+        if (asr.isRunning()) {
+          asr.reloadModels(modelsDir, packFile)
+        } else if (!isE2e) {
+          void asr
+            .start({
+              modelsDir,
+              threads: currentSettings.asrThreads,
+              defaultPackFile: packFile,
+              enableTinyPar: true,
+              enableTinyLid: snap.hasTinyLid
+            })
+            .catch((err) => {
+              console.error(
+                '[main] Failed to start ASR worker after model download:',
+                err instanceof Error ? err.message : String(err)
+              )
+            })
+        }
+      } else if (dictationCtrl.getPhase() === 'idle') {
+        trayCtrl.setStatusLabel('Setup required')
+      }
+    }
+
+    disposeIpc = registerAllIpc({
+      ipcMain,
+      db: database,
+      modelManager,
+      permissions,
+      clipboard,
+      getEngineStatus: () => asr.getStatus(),
+      invalidate: (keys) => {
+        windows.broadcastInvalidation(keys)
+      },
+      isE2e,
+      onSettingsChanged: handleSettingsChanged,
+      onModelsChanged: handleModelsChanged,
+      onStartHotkeyTest: () => {
+        dictationCtrl.setHotkeyTestMode(true)
+      },
+      onStopHotkeyTest: () => {
+        dictationCtrl.setHotkeyTestMode(false)
+      },
+      onSetPillState: (payload) => {
+        dictationCtrl.setPillStateForE2e(payload)
+      },
+      onPillSetInteractive: (interactive) => {
+        windows.setPillInteractive(interactive)
+      },
+      onPillHandsFreeConfirm: () => {
+        dictationCtrl.confirmHandsFree()
+      },
+      onPillHandsFreeCancel: () => {
+        dictationCtrl.cancelHandsFree()
+      },
+      onPillAudioStatus: (status) => {
+        dictationCtrl.handlePillAudioStatus(status)
+      }
+    })
+
+    // Configure keyHook with persisted user settings before spawning
+    keyHookBridge.configure({
+      hotkey: initialSettings.hotkey,
+      doubleTapHandsFree: initialSettings.doubleTapHandsFree,
+      swallowTrigger: initialSettings.swallowTriggerKey
+    })
+
+    // Pre-warm hidden Resonance Pill window immediately
+    windows.ensurePillWindow()
+
+    // Lazy Dashboard: open on boot ONLY during onboarding or E2E
+    if (!initialSettings.onboardingCompleted || isE2e) {
+      windows.openDashboard()
+    } else if (process.platform === 'darwin') {
+      app.dock?.hide()
+    }
+
+    // Start global hotkey hook (skipped in E2E so headless tests never prompt macOS TCC)
+    if (!isE2e) {
+      keyHookBridge.start()
+    }
+
+    // Defer TinyASR WASM worker boot & model warmup so UI & Tray are instant (< 350ms)
+    setImmediate(() => {
+      if (isShuttingDown) return
+      const snap = modelManager.checkModelsReady()
+      if (!snap.ready) {
+        trayCtrl.setStatusLabel('Setup required')
+        return
+      }
+      if (isE2e) {
+        trayCtrl.setStatusLabel('Ready')
+        return
+      }
+
+      const packFile = resolvePrimaryPackFile(modelManager, initialSettings.primaryLanguage)
+      trayCtrl.setStatusLabel('Warming up…')
+      void asr
+        .start({
+          modelsDir,
+          threads: initialSettings.asrThreads,
+          defaultPackFile: packFile,
+          enableTinyPar: true,
+          enableTinyLid: snap.hasTinyLid
+        })
+        .catch((err) => {
+          console.error(
+            '[main] Background TinyASR warmup failed:',
+            err instanceof Error ? err.message : String(err)
+          )
+        })
+    })
+  })
 }
 
 bootstrap()
