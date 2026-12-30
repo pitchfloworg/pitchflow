@@ -1,19 +1,13 @@
-import '@fontsource/instrument-serif/latin-400.css'
-import '@fontsource/instrument-serif/latin-400-italic.css'
+import '@fontsource/instrument-serif/400.css'
+import '@fontsource/instrument-serif/400-italic.css'
 import '@fontsource-variable/plus-jakarta-sans/wght.css'
 import '@fontsource-variable/jetbrains-mono/wght.css'
-import './styles/globals.css'
-import { StrictMode, type JSX } from 'react'
+import '@/styles/globals.css'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-
-// Phase 0 stub — SWRConfig + ThemeProvider + App routing lands in Phase 6.
-function BootstrapPlaceholder(): JSX.Element {
-  return (
-    <main className="font-sans">
-      <h1>PitchFlow bootstrap</h1>
-    </main>
-  )
-}
+import { SWRConfig } from 'swr'
+import { App } from '@/App'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 const rootEl = document.getElementById('root')
 if (rootEl === null) {
@@ -22,6 +16,16 @@ if (rootEl === null) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <BootstrapPlaceholder />
+    <SWRConfig
+      value={{
+        revalidateOnFocus: false,
+        revalidateOnReconnect: false,
+        shouldRetryOnError: false
+      }}
+    >
+      <TooltipProvider delayDuration={250}>
+        <App />
+      </TooltipProvider>
+    </SWRConfig>
   </StrictMode>
 )
