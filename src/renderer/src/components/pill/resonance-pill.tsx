@@ -405,14 +405,14 @@ export function ResonancePill({
             {state.undone ? (
               <>
                 <UndoIcon />
-                <span className="font-mono text-[11px] font-medium leading-none tracking-[-0.01em] text-[#F5F3EE]">
+                <span className="font-mono text-[11px] font-medium leading-none tracking-wide text-[#F5F3EE]">
                   Undone
                 </span>
               </>
             ) : (
               <>
                 <AnimatedInjectedCheckIcon />
-                <span className="font-mono text-[11px] font-medium leading-none tabular-nums tracking-[-0.01em] text-[#F5F3EE]">
+                <span className="font-mono text-[11px] font-medium leading-none tabular-nums tracking-wide text-[#F5F3EE]">
                   {latencyLabel}
                 </span>
               </>

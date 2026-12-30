@@ -76,19 +76,19 @@ export function StepSandbox({ onFinish, onBack }: StepSandboxProps): JSX.Element
             </span>
           </div>
 
-          <h2 className="font-serif text-[28px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+          <h2 className="font-sans text-[26px] leading-[1.15] font-semibold tracking-wide text-foreground">
             Try a live sentence.
           </h2>
-          <p className="mt-1.5 text-[13px] leading-[1.5] text-muted-foreground">
-            Focus the paper below, hold your trigger key, and watch PitchFlow inject locally.
+          <p className="mt-1.5 text-[13px] leading-[1.55] tracking-wide text-muted-foreground">
+            Focus the box below, hold your trigger key — or double-tap it to stay open hands-free.
           </p>
         </div>
 
         <div className="flex flex-col gap-3.5">
           {/* Editorial Prompt Banner */}
           <div className="rounded-xl border border-border bg-card px-4 py-3.5">
-            <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-              <span>Hold</span>
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[12px] tracking-wide text-muted-foreground">
+              <span>Hold or double-tap</span>
               <span className="inline-flex items-center gap-1">
                 {hotkeyTokens.map((token, idx) => (
                   <span
@@ -105,7 +105,7 @@ export function StepSandbox({ onFinish, onBack }: StepSandboxProps): JSX.Element
               <span>and say:</span>
             </div>
 
-            <p className="font-serif text-[20px] italic leading-[1.3] text-foreground">
+            <p className="font-sans text-[17px] font-medium leading-[1.45] tracking-wide text-foreground">
               &ldquo;{SAMPLE_PROMPT}&rdquo;
             </p>
           </div>
@@ -117,8 +117,8 @@ export function StepSandbox({ onFinish, onBack }: StepSandboxProps): JSX.Element
               value={sandboxText}
               onChange={(event) => setSandboxText(event.target.value)}
               data-testid="onboarding-sandbox-textarea"
-              placeholder="Click here, hold your hotkey, and speak — or type a quick note to test..."
-              className="min-h-[124px] resize-none rounded-xl border-border bg-card px-4 py-3 text-[14px] leading-relaxed text-foreground shadow-none placeholder:text-muted-foreground/70 focus-visible:border-[var(--brand)] focus-visible:ring-[var(--brand)]/20"
+              placeholder="Click here, hold or double-tap your hotkey, and speak — or type a quick note to test..."
+              className="min-h-[124px] resize-none rounded-xl border-border bg-card px-4 py-3 text-[14px] leading-relaxed tracking-wide text-foreground shadow-none placeholder:text-muted-foreground/70 focus-visible:border-[var(--brand)] focus-visible:ring-[var(--brand)]/20"
             />
 
             {/* Telemetry & Word Count Strip */}

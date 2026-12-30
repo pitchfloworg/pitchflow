@@ -317,7 +317,7 @@ export function ModelsPage(): JSX.Element {
       {/* Page Header */}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-[28px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+          <h1 className="font-sans text-[26px] leading-[1.15] font-semibold tracking-wide text-foreground">
             Models &amp; Languages
           </h1>
           <p className="mt-1 text-[12.5px] text-muted-foreground">
@@ -407,7 +407,7 @@ export function ModelsPage(): JSX.Element {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-[13.5px] font-semibold tracking-wide text-foreground">
                   TinyLID Auto-Language Detection
                 </h2>
                 <span className="font-mono text-[11px] text-[var(--ink-tertiary)] tabular-nums">
@@ -542,7 +542,7 @@ export function ModelsPage(): JSX.Element {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Globe className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+            <h2 className="text-[13px] font-semibold tracking-wide text-foreground">
               TinyASR Language Packs
             </h2>
           </div>
@@ -630,7 +630,7 @@ export function ModelsPage(): JSX.Element {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[13px] font-medium tracking-[-0.01em] text-foreground">
+                          <span className="text-[13px] font-medium tracking-wide text-foreground">
                             {pack.label}
                           </span>
                           {pack.isDefaultPack && (

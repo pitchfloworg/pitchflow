@@ -28,8 +28,7 @@
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^6.0.2",
-    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
-    "@fontsource/instrument-serif": "^6.0.1",
+    "@fontsource-variable/urbanist": "^6.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

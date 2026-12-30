@@ -45,11 +45,11 @@ export function StepWelcome({ onNext }: StepWelcomeProps) {
           PitchFlow Studio · macOS Apple Silicon
         </p>
 
-        <h1 className="font-serif text-[34px] leading-[1.08] font-normal tracking-[-0.02em] text-foreground">
+        <h1 className="font-sans text-[32px] leading-[1.15] font-semibold tracking-wide text-foreground">
           Speak once. Land everywhere.
         </h1>
 
-        <p className="mt-3 max-w-[410px] text-[13.5px] leading-[1.55] text-muted-foreground">
+        <p className="mt-3 max-w-[430px] text-[13.5px] leading-[1.6] tracking-wide text-muted-foreground">
           Sub-100ms local speech-to-text powered by TinyASR — engineered for Apple Silicon.
         </p>
 
@@ -61,7 +61,7 @@ export function StepWelcome({ onNext }: StepWelcomeProps) {
               <Badge
                 key={item.id}
                 variant="outline"
-                className="h-7 gap-1.5 rounded-full border-border bg-card px-3 font-mono text-[11px] font-normal tracking-[-0.01em] text-muted-foreground tabular-nums"
+                className="h-7 gap-1.5 rounded-full border-border bg-card px-3 font-mono text-[11px] font-normal tracking-wide text-muted-foreground tabular-nums"
               >
                 <Icon className="size-3 text-[var(--brand)]" aria-hidden="true" />
                 <span>{item.label}</span>

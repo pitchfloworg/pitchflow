@@ -66,9 +66,9 @@ export function OnboardingPage({ onComplete }: OnboardingPageProps): JSX.Element
       >
         <div className="flex items-center gap-2">
           <PitchFlowMark size={15} />
-          <span className="text-[13px] tracking-[-0.01em] text-foreground">
+          <span className="text-[13.5px] tracking-wide text-foreground">
             <span className="font-semibold">Pitch</span>
-            <span className="font-serif text-[15px] italic font-normal">Flow</span>
+            <span className="font-normal text-[var(--brand)]">Flow</span>
           </span>
         </div>
 

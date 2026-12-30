@@ -348,11 +348,11 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
             </span>
           </div>
 
-          <h2 className="font-serif text-[25px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+          <h2 className="font-sans text-[24px] leading-[1.15] font-semibold tracking-wide text-foreground">
             Check your mic &amp; trigger key.
           </h2>
-          <p className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground">
-            Pick your microphone and tap your push-to-talk key once to feel it respond.
+          <p className="mt-1 text-[12.5px] leading-[1.5] tracking-wide text-muted-foreground">
+            Pick your mic and trigger key — hold to dictate, or double-tap to lock hands-free.
           </p>
         </div>
 

@@ -111,9 +111,8 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
       {/* Sidebar Brand Header */}
       <div style={DRAG_REGION_STYLE} className="flex items-center gap-2.5 px-4 pt-1 pb-4">
         <PitchFlowMark size={18} />
-        <span className="text-[15px] font-semibold tracking-[-0.02em] text-foreground">
-          Pitch
-          <em className="font-serif text-[17px] font-normal italic">Flow</em>
+        <span className="text-[15.5px] font-semibold tracking-wide text-foreground">
+          Pitch<span className="font-normal text-[var(--brand)]">Flow</span>
         </span>
       </div>
 
@@ -131,7 +130,7 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectView(item.id)}
               className={cn(
-                'group relative flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                'group relative flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] tracking-wide transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                 isActive
                   ? 'bg-[var(--brand-soft)] font-medium text-[var(--brand)]'
                   : 'font-normal text-muted-foreground hover:bg-[var(--bg-surface-hover)] hover:text-foreground'
@@ -192,7 +191,7 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
                       )}
                     />
                   </span>
-                  <span className="truncate text-[11.5px] font-medium tracking-[-0.01em] text-foreground tabular-nums">
+                  <span className="truncate text-[11.5px] font-medium tracking-wide text-foreground tabular-nums">
                     {statusHeadline}
                     <span className="text-muted-foreground"> · {diskSummary}</span>
                   </span>

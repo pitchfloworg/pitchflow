@@ -66,16 +66,16 @@ export function ScratchpadPage(): JSX.Element {
       {/* Subtle Editorial Prompt Line */}
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="font-serif text-[22px] leading-none font-normal tracking-[-0.015em] text-foreground">
+          <h2 className="font-sans text-[21px] leading-none font-semibold tracking-wide text-foreground">
             Editorial Scratchpad
           </h2>
-          <span className="hidden text-[12px] text-muted-foreground sm:inline">
+          <span className="hidden text-[12px] tracking-wide text-muted-foreground sm:inline">
             — distraction-free local dictation pad
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-          <span>Hold</span>
+        <div className="flex items-center gap-1.5 text-[11.5px] tracking-wide text-muted-foreground">
+          <span>Hold or 2×</span>
           <KeycapBadge label={hotkeyLabel} size="sm" />
           <span>to dictate</span>
         </div>
@@ -88,9 +88,9 @@ export function ScratchpadPage(): JSX.Element {
           value={text}
           onChange={(event) => setText(event.target.value)}
           data-testid="scratchpad-textarea"
-          placeholder={`Hold [${hotkeyLabel}] to dictate right here and watch local latency & BPE context in real time…`}
+          placeholder={`Hold [${hotkeyLabel}] or double-tap [${hotkeyLabel}] for hands-free dictation right here…`}
           aria-label="Dictation scratchpad"
-          className="h-full min-h-[260px] flex-1 resize-none rounded-xl border-border bg-card px-5 py-4 text-[14.5px] leading-[1.7] text-foreground shadow-none [field-sizing:fixed] placeholder:text-muted-foreground/65 focus-visible:border-[var(--brand)]/65 focus-visible:ring-[var(--brand)]/15"
+          className="h-full min-h-[260px] flex-1 resize-none rounded-xl border-border bg-card px-5 py-4 text-[14.5px] leading-[1.7] tracking-wide text-foreground shadow-none [field-sizing:fixed] placeholder:text-muted-foreground/65 focus-visible:border-[var(--brand)]/65 focus-visible:ring-[var(--brand)]/15"
         />
       </div>
 

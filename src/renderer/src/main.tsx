@@ -1,6 +1,5 @@
-import '@fontsource/instrument-serif/400.css'
-import '@fontsource/instrument-serif/400-italic.css'
-import '@fontsource-variable/plus-jakarta-sans/wght.css'
+import '@fontsource-variable/urbanist/wght.css'
+import '@fontsource-variable/urbanist/wght-italic.css'
 import '@fontsource-variable/jetbrains-mono/wght.css'
 import '@/styles/globals.css'
 import { StrictMode } from 'react'

@@ -156,7 +156,7 @@ export function DictionaryPage(): JSX.Element {
       <header className="flex items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif text-[26px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+            <h1 className="font-sans text-[24px] leading-[1.15] font-semibold tracking-wide text-foreground">
               Personal Dictionary
             </h1>
             <Badge

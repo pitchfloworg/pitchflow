@@ -437,7 +437,7 @@ export function HomePage({
           <span className="text-[11px] font-medium text-muted-foreground">Words Today</span>
           <span
             data-testid="stat-words-today"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
           >
             {stats.wordsToday.toLocaleString()}
           </span>
@@ -450,7 +450,7 @@ export function HomePage({
           <span className="text-[11px] font-medium text-muted-foreground">Avg Latency</span>
           <span
             data-testid="stat-avg-latency"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
           >
             {avgLatencyLabel}
           </span>
@@ -463,7 +463,7 @@ export function HomePage({
           <span className="text-[11px] font-medium text-muted-foreground">Voice Speed</span>
           <span
             data-testid="stat-voice-speed"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
           >
             {voiceSpeedLabel}
           </span>
@@ -484,7 +484,7 @@ export function HomePage({
           <span className="text-[11px] font-medium text-muted-foreground">Time Saved</span>
           <span
             data-testid="stat-time-saved"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
           >
             {formatDurationSeconds(stats.timeSavedSeconds)}
           </span>
@@ -608,7 +608,7 @@ export function HomePage({
               </div>
 
               <div className="space-y-1">
-                <h2 className="font-serif text-[24px] leading-tight font-normal tracking-[-0.015em] text-foreground">
+                <h2 className="font-sans text-[22px] leading-[1.15] font-semibold tracking-wide text-foreground">
                   Ready for your first sentence.
                 </h2>
                 <p className="flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-muted-foreground">

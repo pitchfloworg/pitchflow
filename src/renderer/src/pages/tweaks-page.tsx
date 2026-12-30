@@ -306,7 +306,7 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5">
       <header>
-        <h1 className="font-serif text-[26px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+        <h1 className="font-sans text-[24px] leading-[1.15] font-semibold tracking-wide text-foreground">
           Tweaks
         </h1>
         <p className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground">

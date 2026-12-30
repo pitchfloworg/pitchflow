@@ -60,12 +60,12 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
             </span>
           </div>
 
-          <h2 className="font-serif text-[28px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+          <h2 className="font-sans text-[26px] leading-[1.15] font-semibold tracking-wide text-foreground">
             Grant local Mac permissions.
           </h2>
-          <p className="mt-1.5 text-[13px] leading-[1.5] text-muted-foreground">
-            Audio and keystrokes never leave this Mac. PitchFlow only listens while you hold your
-            hotkey.
+          <p className="mt-1.5 text-[13px] leading-[1.55] tracking-wide text-muted-foreground">
+            Audio and keystrokes never leave this Mac. PitchFlow only listens while you hold or
+            double-tap your hotkey.
           </p>
         </div>
 
@@ -85,7 +85,7 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">
+                  <h3 className="text-[13.5px] font-semibold tracking-wide text-foreground">
                     Microphone
                   </h3>
                   {micDenied && (
@@ -144,7 +144,7 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">
+                  <h3 className="text-[13.5px] font-semibold tracking-wide text-foreground">
                     Accessibility
                   </h3>
                   {!accessibilityGranted && (

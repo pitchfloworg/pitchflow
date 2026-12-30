@@ -288,7 +288,7 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
             </span>
           </div>
 
-          <h2 className="font-serif text-[28px] leading-[1.1] font-normal tracking-[-0.02em] text-foreground">
+          <h2 className="font-sans text-[26px] leading-[1.15] font-semibold tracking-wide text-foreground">
             Install the TinyASR engine.
           </h2>
           <p className="mt-1.5 text-[13px] leading-[1.5] text-muted-foreground">
@@ -424,7 +424,7 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
               <div className="flex flex-col gap-1.5 rounded-lg border border-[var(--success)]/30 bg-[var(--success)]/8 px-3.5 py-3">
                 <div className="flex items-center gap-2 text-[var(--success)]">
                   <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-                  <span className="text-[12px] font-semibold tracking-[-0.01em]">
+                  <span className="text-[12px] font-semibold tracking-wide">
                     TinyASR Ready on Apple Silicon · SHA-256 Verified · 100% Offline
                   </span>
                 </div>

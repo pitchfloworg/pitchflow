@@ -53,7 +53,7 @@ export function DashboardShell({
           className="flex h-[38px] shrink-0 items-center justify-between border-b border-border/80 bg-background px-6 select-none"
         >
           <div className="flex items-center gap-2">
-            <h1 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+            <h1 className="text-[13px] font-semibold tracking-wide text-foreground">
               {currentTitle}
             </h1>
           </div>
