@@ -1,0 +1,62 @@
+appId: com.pitchflow.app
+productName: PitchFlow
+copyright: Copyright © 2026 PitchFlow Contributors
+compression: maximum
+npmRebuild: false
+afterPack: scripts/ad-hoc-sign.mjs
+electronLanguages:
+  - en
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - package.json
+  - '!node_modules/**/*'
+  - '!**/*.map'
+asar: true
+extraResources:
+  - from: resources/wasm
+    to: wasm
+    filter:
+      - '*.wasm'
+  - from: resources/bin
+    to: bin
+    filter:
+      - '**/*'
+  - from: resources/tray
+    to: tray
+    filter:
+      - '*.png'
+      - '*.svg'
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  extendInfo:
+    NSMicrophoneUsageDescription: PitchFlow needs microphone access to transcribe your speech locally on your Mac.
+    NSAppleEventsUsageDescription: PitchFlow uses Accessibility to insert dictated text into your active application and position the floating pill near your cursor.
+    NSSpeechRecognitionUsageDescription: PitchFlow performs speech-to-text completely offline on your Mac.
+dmg:
+  title: PitchFlow
+  background: build/dmg-background.png
+  iconSize: 108
+  window:
+    width: 660
+    height: 400
+  contents:
+    - x: 185
+      y: 195
+      type: file
+    - x: 475
+      y: 195
+      type: link
+      path: /Applications
+artifactName: '${productName}-${version}-${arch}.${ext}'
