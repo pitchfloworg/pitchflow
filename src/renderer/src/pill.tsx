@@ -91,6 +91,10 @@ function PillApp(): JSX.Element {
     window.pitchflowPill?.setInteractive(interactive)
   }, [])
 
+  const handleStartHandsFree = useCallback(() => {
+    window.pitchflowPill?.startHandsFree()
+  }, [])
+
   const handleConfirmHandsFree = useCallback(() => {
     window.pitchflowPill?.confirmHandsFree()
   }, [])
@@ -113,6 +117,7 @@ function PillApp(): JSX.Element {
     <ResonancePill
       state={mergedState}
       onInteractiveChange={handleInteractiveChange}
+      onStartHandsFree={handleStartHandsFree}
       onConfirmHandsFree={handleConfirmHandsFree}
       onCancelHandsFree={handleCancelHandsFree}
     />

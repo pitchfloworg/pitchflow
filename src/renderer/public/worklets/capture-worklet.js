@@ -2,11 +2,11 @@ const TARGET_SAMPLE_RATE = 16000
 const CHUNK_SAMPLES = 1600 // 100ms at 16kHz
 const METER_SAMPLES = 528 // ~33ms at 16kHz (~30Hz updates)
 
-const NOISE_GATE_RMS = 0.0018 // -55 dBFS
-const WHISPER_AUTO_MAX_RMS = 0.045 // ~-27 dBFS
-const TARGET_WHISPER_RMS = 0.12 // ~-18 dBFS
+const NOISE_GATE_RMS = 0.008 // ~-42 dBFS (above typical laptop room noise floor)
+const WHISPER_AUTO_MAX_RMS = 0.024 // ~-32 dBFS (only boost genuinely quiet/whispered speech)
+const TARGET_WHISPER_RMS = 0.075 // ~-22.5 dBFS (avoid tanh saturation/distortion)
 const MIN_GAIN = 1.0
-const MAX_GAIN = 6.0
+const MAX_GAIN = 3.2
 const WHISPER_ACTIVE_GAIN = 1.45
 
 const ATTACK_SECONDS = 0.02 // 20ms

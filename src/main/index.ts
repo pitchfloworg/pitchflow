@@ -337,6 +337,9 @@ const bootstrap = (): void => {
       onPillSetInteractive: (interactive) => {
         windows.setPillInteractive(interactive)
       },
+      onPillHandsFreeStart: () => {
+        dictationCtrl.toggleHandsFreeFromTray()
+      },
       onPillHandsFreeConfirm: () => {
         dictationCtrl.confirmHandsFree()
       },

@@ -234,6 +234,7 @@ const createHarness = (overrides?: Partial<IpcRegistrarContext>) => {
   const onStopHotkeyTest = vi.fn()
   const onSetPillState = vi.fn()
   const onPillSetInteractive = vi.fn()
+  const onPillHandsFreeStart = vi.fn()
   const onPillHandsFreeConfirm = vi.fn()
   const onPillHandsFreeCancel = vi.fn()
   const onPillAudioStatus = vi.fn()
@@ -260,6 +261,7 @@ const createHarness = (overrides?: Partial<IpcRegistrarContext>) => {
     onStopHotkeyTest,
     onSetPillState,
     onPillSetInteractive,
+    onPillHandsFreeStart,
     onPillHandsFreeConfirm,
     onPillHandsFreeCancel,
     onPillAudioStatus,
@@ -282,6 +284,7 @@ const createHarness = (overrides?: Partial<IpcRegistrarContext>) => {
     onStopHotkeyTest,
     onSetPillState,
     onPillSetInteractive,
+    onPillHandsFreeStart,
     onPillHandsFreeConfirm,
     onPillHandsFreeCancel,
     onPillAudioStatus,
@@ -524,8 +527,10 @@ describe('IPC Handlers (Chunk 4B)', () => {
     expect(h.onPillSetInteractive).toHaveBeenNthCalledWith(1, true)
     expect(h.onPillSetInteractive).toHaveBeenNthCalledWith(2, false)
 
+    h.ipcMain.send(IPC_CHANNELS.PILL_HANDSFREE_START)
     h.ipcMain.send(IPC_CHANNELS.PILL_HANDSFREE_CONFIRM)
     h.ipcMain.send(IPC_CHANNELS.PILL_HANDSFREE_CANCEL)
+    expect(h.onPillHandsFreeStart).toHaveBeenCalledTimes(1)
     expect(h.onPillHandsFreeConfirm).toHaveBeenCalledTimes(1)
     expect(h.onPillHandsFreeCancel).toHaveBeenCalledTimes(1)
 
@@ -550,7 +555,8 @@ describe('IPC Handlers (Chunk 4B)', () => {
     const h = createHarness({ isE2e: true })
 
     expect(h.ipcMain.registeredHandlerChannels().length).toBeGreaterThan(0)
-    expect(h.ipcMain.registeredListenerChannels().length).toBe(5)
+    expect(h.ipcMain.registeredListenerChannels().length).toBe(6)
+    expect(h.ipcMain.registeredListenerChannels()).toContain(IPC_CHANNELS.PILL_HANDSFREE_START)
     expect(h.ipcMain.registeredListenerChannels()).toContain(IPC_CHANNELS.PILL_READY)
 
     h.dispose()

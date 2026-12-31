@@ -49,7 +49,7 @@ export const getPermissionsSnapshot = async (
   }
 
   const accessibility = nativeStatus
-    ? electronAccessibility || nativeStatus.accessibility
+    ? nativeStatus.accessibility
     : electronAccessibility
   const inputMonitoring = nativeStatus ? nativeStatus.inputMonitoring : accessibility
 

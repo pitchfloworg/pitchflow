@@ -39,6 +39,9 @@ const pillApi: PitchFlowPillApi = {
   setInteractive: (interactive) => {
     ipcRenderer.send(IPC_CHANNELS.PILL_SET_INTERACTIVE, interactive)
   },
+  startHandsFree: () => {
+    ipcRenderer.send(IPC_CHANNELS.PILL_HANDSFREE_START)
+  },
   confirmHandsFree: () => {
     ipcRenderer.send(IPC_CHANNELS.PILL_HANDSFREE_CONFIRM)
   },

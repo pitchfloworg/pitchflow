@@ -5,6 +5,7 @@ import { GhostSubtitle } from './ghost-subtitle'
 export interface ResonancePillProps {
   state: PillStatePayload
   onInteractiveChange?: (interactive: boolean) => void
+  onStartHandsFree?: () => void
   onConfirmHandsFree?: () => void
   onCancelHandsFree?: () => void
 }
@@ -236,19 +237,22 @@ const PILL_TRANSITION = 'transition-all duration-200 ease-[cubic-bezier(0.22,1,0
 export function ResonancePill({
   state,
   onInteractiveChange,
+  onStartHandsFree,
   onConfirmHandsFree,
   onCancelHandsFree
 }: ResonancePillProps): JSX.Element {
   const isActiveAudio = state.status === 'listening' || state.status === 'handsfree'
+  const supportsHoverInteraction =
+    state.status === 'handsfree' || (state.status === 'idle' && state.idleMode !== 'hidden')
   const elapsedSeconds = useElapsedSeconds(isActiveAudio, state.startedAt)
   const interactiveRef = useRef(false)
 
   useEffect(() => {
-    if (state.status !== 'handsfree' && interactiveRef.current) {
+    if (!supportsHoverInteraction && interactiveRef.current) {
       interactiveRef.current = false
       onInteractiveChange?.(false)
     }
-  }, [state.status, onInteractiveChange])
+  }, [supportsHoverInteraction, onInteractiveChange])
 
   useEffect(() => {
     return () => {
@@ -259,14 +263,14 @@ export function ResonancePill({
     }
   }, [onInteractiveChange])
 
-  const handleHandsFreeMouseEnter = (): void => {
+  const handleInteractiveMouseEnter = (): void => {
     if (!interactiveRef.current) {
       interactiveRef.current = true
       onInteractiveChange?.(true)
     }
   }
 
-  const handleHandsFreeMouseLeave = (): void => {
+  const handleInteractiveMouseLeave = (): void => {
     if (interactiveRef.current) {
       interactiveRef.current = false
       onInteractiveChange?.(false)
@@ -295,13 +299,19 @@ export function ResonancePill({
         }
 
         return (
-          <div
+          <button
+            type="button"
             data-pill-status="idle"
             data-idle-mode="slim-notch"
-            className={`group flex h-[8px] w-[46px] items-center justify-center rounded-full border border-white/12 bg-[#121110]/85 opacity-60 shadow-[0_6px_18px_rgba(0,0,0,0.34)] backdrop-blur-md hover:h-[10px] hover:w-[54px] hover:opacity-95 ${PILL_TRANSITION}`}
+            aria-label="Start hands-free dictation"
+            title="Click to start hands-free dictation"
+            onMouseEnter={handleInteractiveMouseEnter}
+            onMouseLeave={handleInteractiveMouseLeave}
+            onClick={onStartHandsFree}
+            className={`pointer-events-auto group flex h-[10px] w-[48px] cursor-pointer items-center justify-center rounded-full border border-white/12 bg-[#121110]/85 opacity-70 shadow-[0_6px_18px_rgba(0,0,0,0.34)] backdrop-blur-md hover:h-[14px] hover:w-[60px] hover:border-[rgba(255,86,38,0.4)] hover:opacity-100 active:scale-95 ${PILL_TRANSITION}`}
           >
             <span className="h-[4px] w-[4px] rounded-full bg-[#6E6961] transition-colors duration-200 group-hover:bg-[#FF5626]" />
-          </div>
+          </button>
         )
       }
 
@@ -344,8 +354,8 @@ export function ResonancePill({
           <div
             data-pill-status="handsfree"
             data-whisper-active={state.whisperActive ? 'true' : 'false'}
-            onMouseEnter={handleHandsFreeMouseEnter}
-            onMouseLeave={handleHandsFreeMouseLeave}
+            onMouseEnter={handleInteractiveMouseEnter}
+            onMouseLeave={handleInteractiveMouseLeave}
             className={`pointer-events-auto flex h-[34px] w-[156px] items-center justify-between rounded-full border border-[rgba(255,86,38,0.45)] bg-[#121110]/95 px-1.5 shadow-[0_12px_30px_rgba(0,0,0,0.46),0_0_0_1px_rgba(255,86,38,0.18)] backdrop-blur-xl ${PILL_TRANSITION}`}
           >
             <button

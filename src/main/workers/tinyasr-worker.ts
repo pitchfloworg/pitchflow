@@ -203,6 +203,9 @@ export function createTinyAsrWorkerController(
     if (!runtime) {
       throw new Error('TinyASR runtime is not initialized')
     }
+    if (loadedPack === packFile) {
+      return
+    }
     if (!vadBytes) {
       throw new Error('Silero VAD model (silero_vad.onnx) is not installed')
     }
@@ -242,7 +245,9 @@ export function createTinyAsrWorkerController(
     if (!session.handle || pcm.length === 0) return
     const startedAt = performance.now()
     const events = session.handle.push(pcm)
-    session.inferenceMs += performance.now() - startedAt
+    if (session.finishRequested) {
+      session.inferenceMs += performance.now() - startedAt
+    }
     applyParsedEvents(session, events)
   }
 
@@ -265,7 +270,9 @@ export function createTinyAsrWorkerController(
     if (buffered.length > 0 && hasTinyLid && session.candidateLanguages.length >= 2) {
       const lidStart = performance.now()
       const lidResult = runtime.detectLanguage(buffered, session.candidateLanguages)
-      session.inferenceMs += performance.now() - lidStart
+      if (session.finishRequested) {
+        session.inferenceMs += performance.now() - lidStart
+      }
 
       if (lidResult) {
         detectedProbability = lidResult.probability

@@ -155,9 +155,16 @@ private func isModifierTriggerActive(flags: CGEventFlags, hotkey: HotkeyId) -> B
     case .fn:
         return flags.contains(.maskSecondaryFn)
     case .rightOption:
-        return (flags.rawValue & kDeviceRightAltMask) != 0
+        if (flags.rawValue & kDeviceRightAltMask) != 0 {
+            return true
+        }
+        // Fallback for non-Apple keyboards that omit device-dependent side masks.
+        return flags.contains(.maskAlternate) && (flags.rawValue & kDeviceLeftAltMask) == 0
     case .rightCommand:
-        return (flags.rawValue & kDeviceRightCmdMask) != 0
+        if (flags.rawValue & kDeviceRightCmdMask) != 0 {
+            return true
+        }
+        return flags.contains(.maskCommand) && (flags.rawValue & kDeviceLeftCmdMask) == 0
     case .optionSpace:
         return false
     }

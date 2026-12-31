@@ -33,6 +33,7 @@ export const IPC_CHANNELS = {
   SYSTEM_INVALIDATE_EVENT: 'events:invalidate',
 
   PILL_SET_INTERACTIVE: 'pill:set-interactive',
+  PILL_HANDSFREE_START: 'pill:handsfree-start',
   PILL_HANDSFREE_CONFIRM: 'pill:handsfree-confirm',
   PILL_HANDSFREE_CANCEL: 'pill:handsfree-cancel',
   PILL_STATE_EVENT: 'pill:state',

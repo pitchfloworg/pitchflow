@@ -222,6 +222,24 @@ export function createPasteBridge(options: PasteBridgeOptions = {}): PasteBridge
         return
       }
 
+      const parseInjectOutput = (parsed: Record<string, unknown>): PasteInjectResult => {
+        const result: PasteInjectResult = {
+          ok: Boolean(parsed.ok),
+          method: parseInjectMethod(parsed.method),
+          chars: typeof parsed.chars === 'number' ? parsed.chars : 0
+        }
+        if (typeof parsed.restoredClipboard === 'boolean') {
+          result.restoredClipboard = parsed.restoredClipboard
+        }
+        if (typeof parsed.elapsedMs === 'number') {
+          result.elapsedMs = parsed.elapsedMs
+        }
+        if (typeof parsed.reason === 'string') {
+          result.reason = parsed.reason
+        }
+        return result
+      }
+
       const timer = setTimeout(() => {
         try {
           child.kill('SIGKILL')
@@ -237,13 +255,24 @@ export function createPasteBridge(options: PasteBridgeOptions = {}): PasteBridge
 
       child.stdout.setEncoding('utf8')
       child.stdout.on('data', (chunk: string) => {
+        if (settled) return
         if (stdout.length < MAX_OUTPUT_BYTES) {
           stdout += chunk
+        }
+        // Resolve as soon as pitchflow-paste flushes its JSON line right after Cmd+V,
+        // allowing the helper process to finish restoring the user's clipboard in background.
+        if (stdout.includes('\n')) {
+          const parsed = parseJsonLine(stdout)
+          if (parsed) {
+            child.unref()
+            finish(parseInjectOutput(parsed))
+          }
         }
       })
 
       child.stderr.setEncoding('utf8')
       child.stderr.on('data', (chunk: string) => {
+        if (settled) return
         if (stderr.length < MAX_OUTPUT_BYTES) {
           stderr += chunk
         }
@@ -254,23 +283,10 @@ export function createPasteBridge(options: PasteBridgeOptions = {}): PasteBridge
       })
 
       child.on('close', (code) => {
+        if (settled) return
         const parsed = parseJsonLine(stdout)
         if (parsed) {
-          const result: PasteInjectResult = {
-            ok: Boolean(parsed.ok),
-            method: parseInjectMethod(parsed.method),
-            chars: typeof parsed.chars === 'number' ? parsed.chars : 0
-          }
-          if (typeof parsed.restoredClipboard === 'boolean') {
-            result.restoredClipboard = parsed.restoredClipboard
-          }
-          if (typeof parsed.elapsedMs === 'number') {
-            result.elapsedMs = parsed.elapsedMs
-          }
-          if (typeof parsed.reason === 'string') {
-            result.reason = parsed.reason
-          }
-          finish(result)
+          finish(parseInjectOutput(parsed))
           return
         }
 

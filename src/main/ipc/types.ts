@@ -60,6 +60,7 @@ export interface IpcRegistrarContext {
   onStopHotkeyTest?: () => void | Promise<void>
   onSetPillState?: (payload: PillStatePayload) => void | Promise<void>
   onPillSetInteractive?: (interactive: boolean) => void
+  onPillHandsFreeStart?: () => void
   onPillHandsFreeConfirm?: () => void
   onPillHandsFreeCancel?: () => void
   onPillAudioStatus?: (status: PillAudioStatusPayload) => void

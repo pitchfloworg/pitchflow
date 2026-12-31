@@ -104,6 +104,7 @@ export interface PitchFlowApi {
 export interface PitchFlowPillApi {
   signalReady: () => void
   setInteractive: (interactive: boolean) => void
+  startHandsFree: () => void
   confirmHandsFree: () => void
   cancelHandsFree: () => void
   reportAudioStatus: (status: {

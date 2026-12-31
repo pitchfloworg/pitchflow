@@ -5,7 +5,7 @@ import { findPackForLanguage } from '@shared/constants/models'
 import type { DictationRecord, PillStatePayload } from '@shared/types/dictation'
 import type { InvalidationKey } from '@shared/types/ipc'
 import type { ModelCatalogEntry, ModelsStatusSnapshot } from '@shared/types/model'
-import type { KeyHookEvent, PasteContext, Rect } from '@shared/types/native'
+import type { KeyHookEvent, PasteContext, PasteInjectResult, Rect } from '@shared/types/native'
 import type { AppSettings } from '@shared/types/settings'
 import type { WorkerStartSessionPayload } from '@shared/types/worker'
 import type { PillAudioStatusPayload } from '../ipc/types'
@@ -35,6 +35,8 @@ const INJECTED_FLASH_MS = 950
 const NO_SPEECH_FLASH_MS = 2200
 const ERROR_FLASH_MS = 2800
 const COPIED_FALLBACK_FLASH_MS = 2800
+const QUICK_TAP_MAX_MS = 220
+const DOUBLE_TAP_GRACE_MS = 480
 
 const FALLBACK_WORK_AREA: Rect = { x: 0, y: 0, width: 1440, height: 900 }
 
@@ -223,6 +225,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
   let transientTimer: ReturnType<typeof setTimeout> | null = null
   let finishTimeoutTimer: ReturnType<typeof setTimeout> | null = null
   let pendingPartialTimer: ReturnType<typeof setTimeout> | null = null
+  let doubleTapGraceTimer: ReturnType<typeof setTimeout> | null = null
   let lastPartialSentAt = 0
 
   let disposed = false
@@ -246,6 +249,34 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       clearTimeout(pendingPartialTimer)
       pendingPartialTimer = null
     }
+  }
+
+  const clearDoubleTapGraceTimer = (): void => {
+    if (doubleTapGraceTimer !== null) {
+      clearTimeout(doubleTapGraceTimer)
+      doubleTapGraceTimer = null
+    }
+  }
+
+  const injectTextSmart = async (
+    text: string,
+    mode: AppSettings['injectMode']
+  ): Promise<PasteInjectResult> => {
+    const dashboard = windowManager.getDashboardWindow()
+    if (dashboard && !dashboard.isDestroyed() && dashboard.isFocused()) {
+      try {
+        await dashboard.webContents.insertText(text)
+        return {
+          ok: true,
+          method: 'paste',
+          chars: text.length,
+          restoredClipboard: true
+        }
+      } catch {
+        // Fall back to native paste helper if Electron webContents.insertText fails
+      }
+    }
+    return pasteBridge.injectText(text, { mode })
   }
 
   const positionPillAtBottomCenter = (): void => {
@@ -350,6 +381,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     const sessionId = activeSessionId
     startSequence += 1
     isStartingSession = false
+    clearDoubleTapGraceTimer()
     clearPartialTimer()
     clearFinishTimeout()
     activeSessionId = null
@@ -378,6 +410,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
   const cancelActiveSession = (): void => {
     startSequence += 1
     isStartingSession = false
+    clearDoubleTapGraceTimer()
     clearPartialTimer()
     clearFinishTimeout()
     clearTransientTimer()
@@ -412,6 +445,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
   const beginDictation = async (mode: 'listening' | 'handsfree'): Promise<void> => {
     if (disposed) return
 
+    clearDoubleTapGraceTimer()
     clearTransientTimer()
     clearPartialTimer()
     clearFinishTimeout()
@@ -585,6 +619,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     const sessionId = activeSessionId
     const settings = db.settings.get()
 
+    clearDoubleTapGraceTimer()
     clearPartialTimer()
     phase = 'processing'
     processingStartedAt = Date.now()
@@ -659,6 +694,13 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     }
   }
 
+  const awaitRemainingProcessingFloor = async (procStartedAt: number): Promise<void> => {
+    const remainingFloor = PROCESSING_FLOOR_MS - (Date.now() - procStartedAt)
+    if (remainingFloor > 0) {
+      await delay(remainingFloor)
+    }
+  }
+
   const processFinalResult = async (
     payload: AsrFinalPayload,
     ctx: PasteContext | null,
@@ -667,14 +709,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     whisperUsed: boolean,
     procStartedAt: number
   ): Promise<void> => {
-    const remainingFloor = PROCESSING_FLOOR_MS - (Date.now() - procStartedAt)
-    if (remainingFloor > 0) {
-      await delay(remainingFloor)
-    }
-
     if (disposed) return
-    // If the user already started a new dictation session while we waited out the floor,
-    // skip touching pill/phase state for the superseded session.
     if (activeSessionId !== null && activeSessionId !== payload.sessionId) {
       return
     }
@@ -698,6 +733,10 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     })
 
     if (out.action === 'noop') {
+      await awaitRemainingProcessingFloor(procStartedAt)
+      if (disposed || (activeSessionId !== null && activeSessionId !== payload.sessionId)) {
+        return
+      }
       phase = 'idle'
       tray.setStatusLabel('Ready')
       flashError('No speech heard', NO_SPEECH_FLASH_MS)
@@ -711,9 +750,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         if (out.matchedSnippetId) {
           db.snippets.incrementUseCount(out.matchedSnippetId)
         }
-        const injectResult = await pasteBridge.injectText(out.text, {
-          mode: settings.injectMode
-        })
+        const injectResult = await injectTextSmart(out.text, settings.injectMode)
         const wordCount = countWords(out.text)
         const wpm = audioMs > 0 ? Math.round((wordCount / audioMs) * 60_000) : 0
 
@@ -752,6 +789,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         lastInjection = null
       }
 
+      await awaitRemainingProcessingFloor(procStartedAt)
       if (disposed || (activeSessionId !== null && activeSessionId !== payload.sessionId)) {
         return
       }
@@ -776,14 +814,12 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       return
     }
 
-    // Normal injection flow
+    // Normal injection flow — inject immediately without waiting on pill floor animation
     if (out.matchedSnippetId) {
       db.snippets.incrementUseCount(out.matchedSnippetId)
     }
 
-    const injectResult = await pasteBridge.injectText(out.text, {
-      mode: settings.injectMode
-    })
+    const injectResult = await injectTextSmart(out.text, settings.injectMode)
 
     const wordCount = countWords(out.text)
     const wpm = audioMs > 0 ? Math.round((wordCount / audioMs) * 60_000) : 0
@@ -809,6 +845,18 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       : ['history', 'stats']
     broadcastInvalidation(invalidationKeys)
 
+    if (injectResult.ok && injectResult.method !== 'clipboard_fallback') {
+      lastInjection = {
+        text: out.text,
+        chars: out.text.length,
+        pid: currentPid,
+        injectedAt: Date.now()
+      }
+    } else {
+      lastInjection = null
+    }
+
+    await awaitRemainingProcessingFloor(procStartedAt)
     if (disposed || (activeSessionId !== null && activeSessionId !== payload.sessionId)) {
       return
     }
@@ -817,7 +865,6 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     tray.setStatusLabel('Ready')
 
     if (injectResult.method === 'clipboard_fallback') {
-      lastInjection = null
       flashPillState(
         {
           status: 'copied-fallback',
@@ -836,16 +883,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     }
 
     if (!injectResult.ok) {
-      lastInjection = null
       flashError(formatConciseError(injectResult.reason ?? 'Paste failed'), ERROR_FLASH_MS)
       return
-    }
-
-    lastInjection = {
-      text: out.text,
-      chars: out.text.length,
-      pid: currentPid,
-      injectedAt: Date.now()
     }
 
     flashPillState(
@@ -911,6 +950,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       return
     }
 
+    clearDoubleTapGraceTimer()
     clearFinishTimeout()
     clearPartialTimer()
 
@@ -947,7 +987,11 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
 
     switch (ev.event) {
       case 'hotkey_down': {
-        if (phase === 'handsfree' || phase === 'listening') {
+        if (phase === 'handsfree') {
+          return
+        }
+        if (phase === 'listening') {
+          clearDoubleTapGraceTimer()
           return
         }
         if (phase === 'processing' && activeSessionId) {
@@ -961,6 +1005,31 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
 
       case 'hotkey_up': {
         if (phase === 'listening') {
+          const settings = db.settings.get()
+          const isQuickTapForDoubleTap =
+            settings.doubleTapHandsFree &&
+            ev.durationMs < QUICK_TAP_MAX_MS &&
+            activeGhostText.trim().length === 0
+
+          if (isQuickTapForDoubleTap) {
+            // Keep mic & ASR session alive across the double-tap gap so Tap 2 latches
+            // hands-free seamlessly without restarting CoreAudio or flashing "No speech heard".
+            const graceSessionId = activeSessionId
+            clearDoubleTapGraceTimer()
+            doubleTapGraceTimer = setTimeout(() => {
+              doubleTapGraceTimer = null
+              if (disposed || phase !== 'listening' || activeSessionId !== graceSessionId) {
+                return
+              }
+              if (activeGhostText.trim().length > 0 && !isStartingSession) {
+                stopAndFinish()
+              } else {
+                cancelActiveSession()
+              }
+            }, DOUBLE_TAP_GRACE_MS)
+            return
+          }
+
           if (isStartingSession) {
             abortStartingSessionSilently(false)
             return
@@ -971,6 +1040,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       }
 
       case 'handsfree_toggle': {
+        clearDoubleTapGraceTimer()
         if (ev.active) {
           if (phase === 'listening') {
             phase = 'handsfree'
@@ -1018,6 +1088,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         const sessionId = activeSessionId
         startSequence += 1
         isStartingSession = false
+        clearDoubleTapGraceTimer()
         clearPartialTimer()
         clearFinishTimeout()
         activeSessionId = null
@@ -1075,6 +1146,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
   }
 
   const toggleHandsFreeFromTray = (): void => {
+    clearDoubleTapGraceTimer()
     if (phase === 'handsfree') {
       if (isStartingSession) {
         abortStartingSessionSilently(true)
@@ -1170,6 +1242,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     disposed = true
 
     startSequence += 1
+    clearDoubleTapGraceTimer()
     clearTransientTimer()
     clearPartialTimer()
     clearFinishTimeout()

@@ -8,9 +8,27 @@ const WORKLET_RELATIVE_PATH = 'worklets/capture-worklet.js'
 const MAX_PENDING_CHUNKS = 30
 const WORKLET_FLUSH_TIMEOUT_MS = 65
 const DEVICE_ENUM_TIMEOUT_MS = 250
+const DEVICE_CACHE_TTL_MS = 10_000
 
 const BLUETOOTH_MIC_PATTERN = /airpods|bluetooth|hands-free|buds|wf-|wh-/i
 const BUILTIN_MIC_PATTERN = /macbook|built-in|internal/i
+
+let cachedAudioDevices: { devices: MediaDeviceInfo[]; expiresAt: number } | null = null
+let deviceChangeListenerAttached = false
+
+function ensureDeviceChangeInvalidation(): void {
+  if (deviceChangeListenerAttached) return
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.mediaDevices &&
+    typeof navigator.mediaDevices.addEventListener === 'function'
+  ) {
+    deviceChangeListenerAttached = true
+    navigator.mediaDevices.addEventListener('devicechange', () => {
+      cachedAudioDevices = null
+    })
+  }
+}
 
 export interface AudioCaptureBridgeOptions {
   onLevels?: (levels: number[], rms: number, whisperActive: boolean) => void
@@ -101,6 +119,12 @@ function resolveWorkletUrl(): string {
 }
 
 async function enumerateAudioInputsFast(): Promise<MediaDeviceInfo[] | null> {
+  ensureDeviceChangeInvalidation()
+  const now = Date.now()
+  if (cachedAudioDevices && now < cachedAudioDevices.expiresAt) {
+    return cachedAudioDevices.devices
+  }
+
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     // enumerateDevices can stall for seconds when Bluetooth audio devices are
@@ -108,7 +132,11 @@ async function enumerateAudioInputsFast(): Promise<MediaDeviceInfo[] | null> {
     const timeout = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), DEVICE_ENUM_TIMEOUT_MS)
     })
-    return await Promise.race([navigator.mediaDevices.enumerateDevices(), timeout])
+    const devices = await Promise.race([navigator.mediaDevices.enumerateDevices(), timeout])
+    if (devices) {
+      cachedAudioDevices = { devices, expiresAt: Date.now() + DEVICE_CACHE_TTL_MS }
+    }
+    return devices
   } catch {
     return null
   } finally {

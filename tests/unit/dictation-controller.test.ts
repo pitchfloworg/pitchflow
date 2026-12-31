@@ -730,4 +730,90 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     expect(lidRecord.code_speak_used).toBe(0)
     expect(h.pillStates[h.pillStates.length - 1].language).toBe('hi')
   })
+
+  it('7.6 Seamless double-tap hands-free: holds session open across Tap 1 quick release and promotes to handsfree on Tap 2 without restarting mic or flashing No speech heard', async () => {
+    const h = createHarness()
+    h.db.settings.update({ doubleTapHandsFree: true, hotkey: 'right_option' })
+
+    // Tap 1 down -> starts listening session
+    const sessionId = await startListeningSession(h)
+    const startsAfterTap1 = h.audioCommands.filter((c) => c.action === 'start').length
+    const stopsAfterTap1 = h.audioCommands.filter((c) => c.action === 'stop').length
+    expect(startsAfterTap1).toBe(1)
+    expect(stopsAfterTap1).toBe(0)
+
+    // Tap 1 quick up (90ms) -> stays listening inside grace window (zero mic stop / zero finish)
+    h.emitKeyEvent({ event: 'hotkey_up', hotkey: 'right_option', durationMs: 90, ts: Date.now() })
+    await vi.advanceTimersByTimeAsync(120)
+    expect(h.controller.getPhase()).toBe('listening')
+    expect(h.audioCommands.filter((c) => c.action === 'stop').length).toBe(0)
+    expect(h.mocks.finishSession).not.toHaveBeenCalled()
+    expect(h.pillStates.some((s) => s.status === 'error')).toBe(false)
+
+    // Tap 2 down within 480ms -> key hook emits handsfree_toggle { active: true }
+    h.emitKeyEvent({
+      event: 'handsfree_toggle',
+      active: true,
+      hotkey: 'right_option',
+      ts: Date.now()
+    })
+
+    // Promoted seamlessly to handsfree on the SAME session with zero mic restart
+    expect(h.controller.getPhase()).toBe('handsfree')
+    expect(h.audioCommands.filter((c) => c.action === 'start').length).toBe(1)
+    expect(h.audioCommands.filter((c) => c.action === 'stop').length).toBe(0)
+    expect(h.pillStates[h.pillStates.length - 1].status).toBe('handsfree')
+
+    // Stays open well past the 480ms grace timer until user taps again or clicks confirm
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(h.controller.getPhase()).toBe('handsfree')
+
+    // Single tap closes hands-free and injects text cleanly
+    h.emitKeyEvent({
+      event: 'handsfree_toggle',
+      active: false,
+      hotkey: 'right_option',
+      ts: Date.now()
+    })
+    expect(h.controller.getPhase()).toBe('processing')
+    expect(h.mocks.finishSession).toHaveBeenCalledWith(sessionId)
+
+    h.emitFinal({
+      sessionId,
+      text: 'Hands free stays open smoothly',
+      words: [],
+      language: 'en',
+      inferenceMs: 95,
+      audioMs: 1800
+    })
+    await flushMicrotasks()
+
+    // Text is injected IMMEDIATELY before the 110ms pill processing floor finishes
+    expect(h.mocks.injectText).toHaveBeenCalledWith('Hands free stays open smoothly', {
+      mode: 'auto'
+    })
+    expect(h.pillStates.some((s) => s.status === 'injected')).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(120)
+    await flushMicrotasks()
+    expect(h.pillStates[h.pillStates.length - 1].status).toBe('injected')
+  })
+
+  it('7.7 Accidental single quick tap cancels silently after double-tap grace expires without flashing No speech heard', async () => {
+    const h = createHarness()
+    h.db.settings.update({ doubleTapHandsFree: true, hotkey: 'fn' })
+
+    const sessionId = await startListeningSession(h)
+    h.emitKeyEvent({ event: 'hotkey_up', hotkey: 'fn', durationMs: 85, ts: Date.now() })
+    expect(h.controller.getPhase()).toBe('listening')
+
+    // No second tap arrives within 480ms -> silently cancels without error flash
+    await vi.advanceTimersByTimeAsync(500)
+    await flushMicrotasks()
+
+    expect(h.controller.getPhase()).toBe('idle')
+    expect(h.mocks.cancelSession).toHaveBeenCalledWith(sessionId)
+    expect(h.pillStates.some((s) => s.status === 'error')).toBe(false)
+    expect(h.pillStates[h.pillStates.length - 1].status).toBe('idle')
+  })
 })
