@@ -1,6 +1,6 @@
 {
   "name": "pitchflow",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Free, 100% offline macOS voice-to-text powered by TinyASR",
   "main": "./out/main/index.js",
   "author": "PitchFlow Contributors",

@@ -6,13 +6,13 @@
 
 Free, 100% offline, zero-login macOS Apple Silicon voice-to-text powered by [TinyASR](https://github.com/TelegramMessenger/TinyASR) — a faster, leaner, completely private alternative to Wispr Flow.
 
-[![Download for macOS (Apple Silicon)](https://img.shields.io/badge/Download-macOS%20Apple%20Silicon%20(.dmg)-F04B24?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.1-arm64.dmg)
+[![Download for macOS (Apple Silicon)](https://img.shields.io/badge/Download-macOS%20Apple%20Silicon%20(.dmg)-F04B24?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.2-arm64.dmg)
 [![Latest Release](https://img.shields.io/github/v/release/pitchfloworg/pitchflow?style=for-the-badge&color=111111)](https://github.com/pitchfloworg/pitchflow/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-18A36E?style=for-the-badge)](./LICENSE)
 
 **Zero accounts · Zero cloud audio · Zero subscriptions · `1.9 MB` app bundle (`108 MiB` DMG)**
 
-Direct links: [Download `.dmg`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.1-arm64.dmg) · [Download `.zip`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.1-arm64.zip) · [All Releases](https://github.com/pitchfloworg/pitchflow/releases/latest) *(Apple Silicon — M1 / M2 / M3 / M4)*
+Direct links: [Download `.dmg`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.2-arm64.dmg) · [Download `.zip`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.2-arm64.zip) · [All Releases](https://github.com/pitchfloworg/pitchflow/releases/latest) *(Apple Silicon — M1 / M2 / M3 / M4)*
 
 </div>
 
@@ -90,9 +90,9 @@ pnpm run dev            # Compiles Swift helpers & launches Electron in dev mode
 ### Verification & Packaging
 
 ```bash
-pnpm run verify         # TypeScript + ESLint + AST zero-class check + 79 Vitest unit tests
+pnpm run verify         # TypeScript + ESLint + AST zero-class check + 81 Vitest unit tests
 pnpm run test:e2e       # Real Electron Puppeteer E2E suite (10 tests, 0 console/page errors)
-pnpm run dist:mac       # Builds ad-hoc signed dist/PitchFlow-0.1.1-arm64.{dmg,zip}
+pnpm run dist:mac       # Builds ad-hoc signed dist/PitchFlow-0.1.2-arm64.{dmg,zip}
 ```
 
 ---

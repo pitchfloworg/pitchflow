@@ -27,10 +27,17 @@ import type { PasteBridge } from '../../src/main/libs/swift-paste'
 import type { TrayController } from '../../src/main/libs/tray'
 import type { WindowManager } from '../../src/main/libs/windows'
 
+const { clipboardWriteText } = vi.hoisted(() => ({
+  clipboardWriteText: vi.fn<(text: string) => void>()
+}))
+
 vi.mock('electron', () => ({
   app: {
     getPath: vi.fn(() => '/tmp/pitchflow-test-userdata'),
     isPackaged: false
+  },
+  clipboard: {
+    writeText: clipboardWriteText
   },
   screen: {
     getCursorScreenPoint: vi.fn(() => ({ x: 500, y: 400 })),
@@ -96,6 +103,7 @@ interface TestHarness {
     cancelSession: ReturnType<typeof vi.fn<AsrController['cancelSession']>>
     sendPillState: ReturnType<typeof vi.fn<WindowManager['sendPillState']>>
     sendPillAudioCommand: ReturnType<typeof vi.fn<WindowManager['sendPillAudioCommand']>>
+    getDashboardWindow: ReturnType<typeof vi.fn<WindowManager['getDashboardWindow']>>
     setRecordingState: ReturnType<typeof vi.fn<KeyHookBridge['setRecordingState']>>
     setTrayRecording: ReturnType<typeof vi.fn<TrayController['setRecording']>>
     setTrayStatusLabel: ReturnType<typeof vi.fn<TrayController['setStatusLabel']>>
@@ -228,6 +236,8 @@ const createHarness = (): TestHarness => {
     audioCommands.push({ ...cmd })
   })
 
+  const getDashboardWindow = vi.fn<WindowManager['getDashboardWindow']>(() => null)
+
   const windowManager: WindowManager = {
     ensurePillWindow: vi.fn() as unknown as WindowManager['ensurePillWindow'],
     getPillWindow: vi.fn(() => null),
@@ -238,7 +248,7 @@ const createHarness = (): TestHarness => {
     sendPillState,
     sendPillAudioCommand,
     openDashboard: vi.fn() as unknown as WindowManager['openDashboard'],
-    getDashboardWindow: vi.fn(() => null),
+    getDashboardWindow,
     isDashboardOpen: vi.fn(() => false),
     broadcastInvalidation: vi.fn(),
     broadcastModelProgress: vi.fn(),
@@ -327,6 +337,7 @@ const createHarness = (): TestHarness => {
       cancelSession,
       sendPillState,
       sendPillAudioCommand,
+      getDashboardWindow,
       setRecordingState,
       setTrayRecording,
       setTrayStatusLabel
@@ -980,5 +991,103 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
       inferenceMs: 65,
       audioMs: 900
     })
+  })
+
+  it('7.11 Auto-copies to clipboard and flashes copied-fallback when no editable target is focused (both hotkey release and hands-free confirm)', async () => {
+    const h = createHarness()
+
+    h.mocks.injectText.mockImplementation(
+      async (text): Promise<PasteInjectResult> => ({
+        ok: false,
+        method: 'clipboard_fallback',
+        chars: text.length,
+        reason: 'no_editable_target'
+      })
+    )
+
+    // Path A: Push-to-talk hotkey release
+    const pttSessionId = await startListeningSession(h)
+    await finishWithFinal(h, pttSessionId, {
+      text: 'Copied when nothing is focused',
+      language: 'en',
+      inferenceMs: 55,
+      audioMs: 1000
+    })
+
+    expect(h.pillStates[h.pillStates.length - 1]?.status).toBe('copied-fallback')
+    expect(h.db.dictations.list().items[0].inject_method).toBe('clipboard_fallback')
+
+    // Path B: Hands-free tick button confirm (confirmHandsFree)
+    h.emitKeyEvent({ event: 'handsfree_toggle', active: true, hotkey: 'fn', ts: Date.now() })
+    await flushMicrotasks()
+    const hfSessionId = h.startedSessions[h.startedSessions.length - 1].sessionId
+
+    h.controller.confirmHandsFree()
+    h.emitFinal({
+      sessionId: hfSessionId,
+      text: 'Copied from hands free tick',
+      words: [],
+      language: 'en',
+      inferenceMs: 62,
+      audioMs: 1100
+    })
+    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(200)
+    await flushMicrotasks()
+
+    expect(h.pillStates[h.pillStates.length - 1]?.status).toBe('copied-fallback')
+    expect(h.db.dictations.list().items[0].text).toBe('Copied from hands free tick')
+    expect(h.db.dictations.list().items[0].inject_method).toBe('clipboard_fallback')
+  })
+
+  it('7.12 Focused Dashboard copies to clipboard when no input is active, and inserts directly when an input is focused', async () => {
+    clipboardWriteText.mockClear()
+    const h = createHarness()
+
+    let editableInDashboard = false
+    const insertText = vi.fn(async () => undefined)
+    const executeJavaScript = vi.fn(async () => editableInDashboard)
+    const fakeDashboard = {
+      isDestroyed: () => false,
+      isFocused: () => true,
+      webContents: {
+        executeJavaScript,
+        insertText
+      }
+    }
+    h.mocks.getDashboardWindow.mockReturnValue(
+      fakeDashboard as unknown as ReturnType<WindowManager['getDashboardWindow']>
+    )
+
+    // No editable input focused in Dashboard -> copy to clipboard
+    const s1 = await startListeningSession(h)
+    await finishWithFinal(h, s1, {
+      text: 'Dashboard non-editable dictation',
+      language: 'en',
+      inferenceMs: 48,
+      audioMs: 900
+    })
+
+    expect(clipboardWriteText).toHaveBeenCalledWith('Dashboard non-editable dictation')
+    expect(insertText).not.toHaveBeenCalled()
+    expect(h.mocks.injectText).not.toHaveBeenCalled()
+    expect(h.pillStates[h.pillStates.length - 1]?.status).toBe('copied-fallback')
+    expect(h.db.dictations.list().items[0].inject_method).toBe('clipboard_fallback')
+
+    // Editable input focused in Dashboard -> insertText directly
+    clipboardWriteText.mockClear()
+    editableInDashboard = true
+    const s2 = await startListeningSession(h)
+    await finishWithFinal(h, s2, {
+      text: 'Dashboard editable input text',
+      language: 'en',
+      inferenceMs: 45,
+      audioMs: 850
+    })
+
+    expect(insertText).toHaveBeenCalledWith('Dashboard editable input text')
+    expect(clipboardWriteText).not.toHaveBeenCalled()
+    expect(h.pillStates[h.pillStates.length - 1]?.status).toBe('injected')
+    expect(h.db.dictations.list().items[0].inject_method).toBe('paste')
   })
 })

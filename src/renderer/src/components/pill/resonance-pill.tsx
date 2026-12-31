@@ -308,7 +308,7 @@ export function ResonancePill({
             onMouseEnter={handleInteractiveMouseEnter}
             onMouseLeave={handleInteractiveMouseLeave}
             onClick={onStartHandsFree}
-            className={`pointer-events-auto group flex h-[10px] w-[48px] cursor-pointer items-center justify-center rounded-full border border-white/12 bg-[#121110]/85 opacity-70 shadow-[0_6px_18px_rgba(0,0,0,0.34)] backdrop-blur-md hover:h-[14px] hover:w-[60px] hover:border-[rgba(255,86,38,0.4)] hover:opacity-100 active:scale-95 ${PILL_TRANSITION}`}
+            className={`pointer-events-auto group flex h-[10px] w-[48px] cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#121110]/90 opacity-75 hover:h-[14px] hover:w-[60px] hover:border-[rgba(255,86,38,0.45)] hover:opacity-100 active:scale-95 ${PILL_TRANSITION}`}
           >
             <span className="h-[4px] w-[4px] rounded-full bg-[#6E6961] transition-colors duration-200 group-hover:bg-[#FF5626]" />
           </button>
@@ -323,15 +323,13 @@ export function ResonancePill({
             ? '</>'
             : formatLanguageTag(state.language)
 
-        const ledColorClass = state.whisperActive
-          ? 'bg-[#F59E0B] shadow-[0_0_8px_rgba(245,158,11,0.72)]'
-          : 'bg-[#FF5626] shadow-[0_0_8px_rgba(255,86,38,0.72)]'
+        const ledColorClass = state.whisperActive ? 'bg-[#F59E0B]' : 'bg-[#FF5626]'
 
         return (
           <div
             data-pill-status="listening"
             data-whisper-active={state.whisperActive ? 'true' : 'false'}
-            className={`flex h-[32px] w-[118px] items-center justify-between rounded-full border border-[rgba(255,86,38,0.36)] bg-[#121110]/94 px-3 shadow-[0_12px_30px_rgba(0,0,0,0.42),0_0_0_1px_rgba(255,86,38,0.14)] backdrop-blur-xl ${PILL_TRANSITION}`}
+            className={`flex h-[32px] w-[118px] items-center justify-between rounded-full border border-[rgba(255,86,38,0.42)] bg-[#121110] px-3 ${PILL_TRANSITION}`}
           >
             <span
               aria-hidden="true"
@@ -356,7 +354,7 @@ export function ResonancePill({
             data-whisper-active={state.whisperActive ? 'true' : 'false'}
             onMouseEnter={handleInteractiveMouseEnter}
             onMouseLeave={handleInteractiveMouseLeave}
-            className={`pointer-events-auto flex h-[34px] w-[156px] items-center justify-between rounded-full border border-[rgba(255,86,38,0.45)] bg-[#121110]/95 px-1.5 shadow-[0_12px_30px_rgba(0,0,0,0.46),0_0_0_1px_rgba(255,86,38,0.18)] backdrop-blur-xl ${PILL_TRANSITION}`}
+            className={`pointer-events-auto flex h-[34px] w-[156px] items-center justify-between rounded-full border border-[rgba(255,86,38,0.48)] bg-[#121110] px-1.5 ${PILL_TRANSITION}`}
           >
             <button
               type="button"
@@ -388,7 +386,7 @@ export function ResonancePill({
         return (
           <div
             data-pill-status="processing"
-            className={`flex h-[32px] w-[90px] items-center justify-between rounded-full border border-white/12 bg-[#121110]/94 px-3 shadow-[0_10px_28px_rgba(0,0,0,0.45)] backdrop-blur-xl ${PILL_TRANSITION}`}
+            className={`flex h-[32px] w-[90px] items-center justify-between rounded-full border border-white/15 bg-[#121110] px-3 ${PILL_TRANSITION}`}
           >
             <div className="relative h-[3px] w-[38px] overflow-hidden rounded-full bg-white/10">
               <div className="pf-comet-sweep absolute inset-y-0 left-0 w-[18px] rounded-full" />
@@ -410,7 +408,7 @@ export function ResonancePill({
           <div
             data-pill-status="injected"
             data-undone={state.undone ? 'true' : 'false'}
-            className={`flex h-[32px] w-[102px] items-center justify-center gap-1.5 rounded-full border border-[rgba(255,86,38,0.34)] bg-[#121110]/94 px-3 shadow-[0_10px_28px_rgba(0,0,0,0.42),0_0_0_1px_rgba(255,86,38,0.12)] backdrop-blur-xl ${PILL_TRANSITION}`}
+            className={`flex h-[32px] w-[102px] items-center justify-center gap-1.5 rounded-full border border-[rgba(255,86,38,0.42)] bg-[#121110] px-3 ${PILL_TRANSITION}`}
           >
             {state.undone ? (
               <>
@@ -435,10 +433,10 @@ export function ResonancePill({
         return (
           <div
             data-pill-status="copied-fallback"
-            className={`flex h-[34px] w-[186px] items-center justify-center gap-1.5 rounded-full border border-[rgba(245,158,11,0.38)] bg-[#121110]/95 px-3 text-[11px] font-medium text-[#F5F3EE] shadow-[0_10px_28px_rgba(0,0,0,0.46)] backdrop-blur-xl ${PILL_TRANSITION}`}
+            className={`flex h-[32px] items-center justify-center gap-1.5 rounded-full border border-[rgba(245,158,11,0.45)] bg-[#121110] px-3.5 text-[11px] font-medium text-[#F5F3EE] ${PILL_TRANSITION}`}
           >
             <ClipboardIcon />
-            <span className="whitespace-nowrap">Copied · ⌘V to paste</span>
+            <span className="whitespace-nowrap">Copied · ⌘V</span>
           </div>
         )
       }
@@ -447,12 +445,9 @@ export function ResonancePill({
         return (
           <div
             data-pill-status="error"
-            className={`flex h-[34px] w-[178px] items-center justify-center gap-2 rounded-full border border-[rgba(248,113,113,0.40)] bg-[#121110]/95 px-3 text-[11px] font-medium text-[#F5F3EE] shadow-[0_10px_28px_rgba(0,0,0,0.46)] backdrop-blur-xl ${PILL_TRANSITION}`}
+            className={`flex h-[34px] w-[178px] items-center justify-center gap-2 rounded-full border border-[rgba(248,113,113,0.45)] bg-[#121110] px-3 text-[11px] font-medium text-[#F5F3EE] ${PILL_TRANSITION}`}
           >
-            <span
-              aria-hidden="true"
-              className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#F87171] shadow-[0_0_8px_rgba(248,113,113,0.6)]"
-            />
+            <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#F87171]" />
             <span className="truncate">{state.errorMessage || 'Dictation error'}</span>
           </div>
         )

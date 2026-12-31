@@ -159,6 +159,11 @@ private let terminalAndIdeDenylist: Set<String> = [
     "org.vim.MacVim"
 ]
 
+private let customCanvasIdeBundleIds: Set<String> = [
+    "dev.zed.Zed",
+    "dev.zed.Zed-Preview"
+]
+
 private let alwaysEditableRoles: Set<String> = [
     "AXTextField",
     "AXTextArea",
@@ -167,9 +172,41 @@ private let alwaysEditableRoles: Set<String> = [
     "AXSecureTextField"
 ]
 
-private let potentialEditableRoles: Set<String> = [
-    "AXWebArea",
-    "AXTextGroup"
+private let definitelyNonEditableRoles: Set<String> = [
+    "AXButton",
+    "AXCheckBox",
+    "AXRadioButton",
+    "AXMenuButton",
+    "AXPopUpButton",
+    "AXSlider",
+    "AXTabGroup",
+    "AXToolbar",
+    "AXSplitGroup",
+    "AXImage",
+    "AXLink",
+    "AXOutline",
+    "AXTable",
+    "AXList",
+    "AXRow",
+    "AXCell",
+    "AXColumn",
+    "AXBrowser",
+    "AXScrollArea",
+    "AXScrollBar",
+    "AXDockItem",
+    "AXMenuBar",
+    "AXMenu",
+    "AXMenuItem",
+    "AXSheet",
+    "AXDrawer",
+    "AXStaticText",
+    "AXHeading",
+    "AXIcon",
+    "AXDisclosureTriangle",
+    "AXIncrementor",
+    "AXProgressIndicator",
+    "AXBusyIndicator",
+    "AXColorWell"
 ]
 
 private func isElectronOrChromiumApp(_ bundleId: String) -> Bool {
@@ -184,6 +221,10 @@ private func isTerminalOrIdeDenylisted(_ bundleId: String) -> Bool {
         return true
     }
     return bundleId.hasPrefix("com.jetbrains.")
+}
+
+private func isAlwaysPasteCapableTerminalOrIde(_ bundleId: String) -> Bool {
+    return isTerminalOrIdeDenylisted(bundleId) || customCanvasIdeBundleIds.contains(bundleId)
 }
 
 // MARK: - Accessibility Helpers
@@ -435,11 +476,51 @@ private func detectEditable(element: AXUIElement, role: String?, subrole: String
     if axIsAttributeSettable(element, kAXSelectedTextAttribute) {
         return (true, false)
     }
-    if let role = role, potentialEditableRoles.contains(role) {
-        if axIsAttributeSettable(element, kAXSelectedTextRangeAttribute)
-            || axIsAttributeSettable(element, "AXSelectedTextMarkerRange") {
-            return (true, false)
+    if subrole == "AXContentEditable" {
+        return (true, false)
+    }
+    if let roleDesc = axStringAttribute(element, kAXRoleDescriptionAttribute)?.lowercased(),
+       roleDesc.contains("text entry") || roleDesc.contains("text field") || roleDesc.contains("text area") {
+        return (true, false)
+    }
+    return (false, false)
+}
+
+private func detectEditableWithAncestors(
+    element: AXUIElement,
+    maxAncestorDepth: Int = 3
+) -> (isEditable: Bool, isSecureField: Bool) {
+    let role = axStringAttribute(element, kAXRoleAttribute)
+    let subrole = axStringAttribute(element, kAXSubroleAttribute)
+    let direct = detectEditable(element: element, role: role, subrole: subrole)
+    if direct.isEditable {
+        return direct
+    }
+
+    // In WebKit/Chromium contenteditable regions, AXFocusedUIElement can occasionally point
+    // to a child AXStaticText/AXGroup/AXTextGroup node whose immediate ancestor is editable.
+    guard role == "AXStaticText" || role == "AXGroup" || role == "AXTextGroup" || role == "AXGenericElement" else {
+        return (false, false)
+    }
+
+    var current: AXUIElement = element
+    for _ in 0..<maxAncestorDepth {
+        guard let parent = axElementAttribute(current, kAXParentAttribute) else {
+            break
         }
+        let parentRole = axStringAttribute(parent, kAXRoleAttribute)
+        if parentRole == "AXWindow" || parentRole == "AXApplication" || parentRole == "AXScrollArea" {
+            break
+        }
+        let parentSubrole = axStringAttribute(parent, kAXSubroleAttribute)
+        let parentEdit = detectEditable(element: parent, role: parentRole, subrole: parentSubrole)
+        if parentEdit.isEditable {
+            return parentEdit
+        }
+        if parentRole == "AXWebArea" {
+            break
+        }
+        current = parent
     }
     return (false, false)
 }
@@ -633,7 +714,7 @@ private func runContext(args: [String]) -> Int32 {
         if let focusedElement = resolveFocusedElement(appElement: appElement, expectedPid: pid) {
             let role = axStringAttribute(focusedElement, kAXRoleAttribute)
             let subrole = axStringAttribute(focusedElement, kAXSubroleAttribute)
-            let editability = detectEditable(element: focusedElement, role: role, subrole: subrole)
+            let editability = detectEditableWithAncestors(element: focusedElement)
             isEditable = editability.isEditable
             isSecureField = editability.isSecureField
 
@@ -787,6 +868,11 @@ private func writeTransientStringToPasteboard(
         pb.clearContents()
         _ = pb.setString(text, forType: .string)
     }
+}
+
+private func writePlainStringToPasteboard(_ pb: NSPasteboard, text: String) {
+    pb.clearContents()
+    _ = pb.setString(text, forType: .string)
 }
 
 private func restorePasteboard(_ pb: NSPasteboard, snapshots: [ClipboardItemSnapshot]) -> Bool {
@@ -1145,6 +1231,114 @@ private func injectViaType(text: String, keyDelayUs: Int) {
     }
 }
 
+private func hasEnabledPasteMenuItem(axApp: AXUIElement) -> Bool {
+    guard let menuBar = axElementAttribute(axApp, kAXMenuBarAttribute),
+          let pasteItem = findPasteMenuItem(menuBar) else {
+        return false
+    }
+    return axBoolAttribute(pasteItem, kAXEnabledAttribute) == true
+}
+
+private func isFocusedElementEditableOrPasteable(
+    _ focused: AXUIElement,
+    axApp: AXUIElement
+) -> Bool {
+    if detectEditableWithAncestors(element: focused).isEditable {
+        return true
+    }
+    let role = axStringAttribute(focused, kAXRoleAttribute) ?? ""
+    if role == "AXWebArea"
+        || definitelyNonEditableRoles.contains(role)
+        || role == "AXWindow"
+        || role == "AXApplication"
+        || role == "AXGroup" {
+        return false
+    }
+    // Exotic/custom view role (e.g. AXUnknown in custom editors): trust an explicitly enabled Edit -> Paste item.
+    return hasEnabledPasteMenuItem(axApp: axApp)
+}
+
+/// Returns true only when the frontmost application currently has an active text input
+/// (or a terminal/custom-canvas IDE with an open window) capable of receiving pasted text.
+/// When false, PitchFlow skips synthetic Cmd+V and copies the transcript directly to the clipboard.
+private func inspectPasteTarget(frontApp: NSRunningApplication?) -> Bool {
+    guard let app = frontApp else {
+        return false
+    }
+    let pid = app.processIdentifier
+    let bundleId = app.bundleIdentifier ?? ""
+    guard pid > 0, pid != getppid(), bundleId != kPitchFlowBundleId else {
+        return false
+    }
+
+    let axApp = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(axApp, 0.35)
+
+    let isChromium = isElectronOrChromiumApp(bundleId)
+    if isChromium {
+        _ = AXUIElementSetAttributeValue(
+            axApp,
+            "AXManualAccessibility" as CFString,
+            kCFBooleanTrue
+        )
+    }
+
+    var focused = resolveFocusedElement(appElement: axApp, expectedPid: pid)
+    if isChromium {
+        let initialRole = focused.flatMap { axStringAttribute($0, kAXRoleAttribute) }
+        if focused == nil || initialRole == "AXWindow" || initialRole == "AXApplication" {
+            usleep(30_000)
+            focused = resolveFocusedElement(appElement: axApp, expectedPid: pid) ?? focused
+        }
+    }
+
+    // Finder: only paste when renaming a file or typing in a search/text field;
+    // Desktop / folder browsing should copy to clipboard instead.
+    if bundleId == "com.apple.finder" {
+        guard let focusedEl = focused else {
+            return false
+        }
+        return detectEditableWithAncestors(element: focusedEl).isEditable
+    }
+
+    // Terminals and custom-canvas IDEs (Terminal, iTerm2, Ghostty, Kitty, JetBrains, Zed)
+    // accept Cmd+V directly on their canvas whenever a window is open.
+    if isAlwaysPasteCapableTerminalOrIde(bundleId) {
+        if let focusedEl = focused, detectEditableWithAncestors(element: focusedEl).isEditable {
+            return true
+        }
+        let hasOpenWindow = axElementAttribute(axApp, kAXFocusedWindowAttribute) != nil
+            || axElementAttribute(axApp, kAXMainWindowAttribute) != nil
+            || cgWindowFallback(for: pid).frame != nil
+        return hasOpenWindow
+    }
+
+    if let focusedEl = focused {
+        return isFocusedElementEditableOrPasteable(focusedEl, axApp: axApp)
+    }
+
+    // Unlisted Electron/Chromium app might expose focus only after AXManualAccessibility is enabled.
+    if !isChromium {
+        _ = AXUIElementSetAttributeValue(
+            axApp,
+            "AXManualAccessibility" as CFString,
+            kCFBooleanTrue
+        )
+        usleep(15_000)
+        if let retryFocused = resolveFocusedElement(appElement: axApp, expectedPid: pid) {
+            return isFocusedElementEditableOrPasteable(retryFocused, axApp: axApp)
+        }
+    }
+
+    let hasOpenWindow = axElementAttribute(axApp, kAXFocusedWindowAttribute) != nil
+        || axElementAttribute(axApp, kAXMainWindowAttribute) != nil
+        || cgWindowFallback(for: pid).frame != nil
+    if !hasOpenWindow {
+        return false
+    }
+    return hasEnabledPasteMenuItem(axApp: axApp)
+}
+
 private func runInject(args: [String]) -> Int32 {
     var mode = "auto"
     var restoreDelayMs = 450
@@ -1244,7 +1438,7 @@ private func runInject(args: [String]) -> Int32 {
     }
 
     if !AXIsProcessTrusted() {
-        writeTransientStringToPasteboard(NSPasteboard.general, text: text, includeAutoGenerated: false)
+        writePlainStringToPasteboard(NSPasteboard.general, text: text)
         emitJSON(InjectFallbackOutput(
             ok: false,
             method: "clipboard_fallback",
@@ -1259,6 +1453,18 @@ private func runInject(args: [String]) -> Int32 {
 
     // Wait for any physically held hotkey modifiers (Option/Command/Shift/Control) to clear.
     waitForPhysicalModifiersToClear(maxWaitMs: 140)
+
+    // If no editable text field is focused, skip synthetic paste and copy directly to clipboard.
+    if !inspectPasteTarget(frontApp: frontApp) {
+        writePlainStringToPasteboard(NSPasteboard.general, text: text)
+        emitJSON(InjectFallbackOutput(
+            ok: false,
+            method: "clipboard_fallback",
+            chars: text.count,
+            reason: "no_editable_target"
+        ))
+        return 0
+    }
 
     _ = typeThreshold
     let chosenMethod = mode == "auto" ? "paste" : mode

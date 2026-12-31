@@ -378,6 +378,18 @@ describe('PitchFlow Real Electron E2E Suite', () => {
       path: join(SCREENSHOT_DIR, '16-pill-injected.png'),
       omitBackground: true
     })
+
+    await pushPillState({
+      status: 'copied-fallback',
+      language: 'en',
+      codeSpeakActive: false,
+      whisperActive: false,
+      ghostText: ''
+    })
+    await pillPage.screenshot({
+      path: join(SCREENSHOT_DIR, '17-pill-copied-fallback.png'),
+      omitBackground: true
+    })
   })
 
   it('has zero console.error and zero pageerror across Dashboard and Pill windows', () => {

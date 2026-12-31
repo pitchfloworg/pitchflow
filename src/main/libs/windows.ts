@@ -109,6 +109,7 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
       }
     })
 
+    pill.setHasShadow(false)
     pill.setAlwaysOnTop(true, 'screen-saver', 1)
     pill.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
@@ -172,6 +173,7 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
   const showPillInactive = (): void => {
     const pill = ensurePillWindow()
     if (pill.isDestroyed()) return
+    pill.setHasShadow(false)
     pill.showInactive()
   }
 

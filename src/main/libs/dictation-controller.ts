@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { screen } from 'electron'
+import { clipboard, screen } from 'electron'
 import { isIdeOrTerminalApp } from '@shared/constants/ide-apps'
 import { findPackForLanguage } from '@shared/constants/models'
 import type { DictationRecord, PillStatePayload } from '@shared/types/dictation'
@@ -303,15 +303,42 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     const dashboard = windowManager.getDashboardWindow()
     if (dashboard && !dashboard.isDestroyed() && dashboard.isFocused()) {
       try {
-        await dashboard.webContents.insertText(text)
+        const hasEditableFocus = Boolean(
+          await dashboard.webContents.executeJavaScript(`(() => {
+            const el = document.activeElement;
+            if (!el) return false;
+            if (el.isContentEditable) return true;
+            const tag = el.tagName;
+            if (tag === 'TEXTAREA') return !el.disabled && !el.readOnly;
+            if (tag === 'INPUT') {
+              const type = (el.type || 'text').toLowerCase();
+              const nonTextTypes = new Set([
+                'button', 'checkbox', 'color', 'file', 'hidden',
+                'image', 'radio', 'range', 'reset', 'submit'
+              ]);
+              return !el.disabled && !el.readOnly && !nonTextTypes.has(type);
+            }
+            return false;
+          })()`)
+        )
+        if (hasEditableFocus) {
+          await dashboard.webContents.insertText(text)
+          return {
+            ok: true,
+            method: 'paste',
+            chars: text.length,
+            restoredClipboard: true
+          }
+        }
+        clipboard.writeText(text)
         return {
-          ok: true,
-          method: 'paste',
+          ok: false,
+          method: 'clipboard_fallback',
           chars: text.length,
-          restoredClipboard: true
+          reason: 'no_editable_target'
         }
       } catch {
-        // Fall back to native paste helper if Electron webContents.insertText fails
+        // Fall back to native paste helper if Electron webContents inspection fails
       }
     }
     const safeTargetPid =
