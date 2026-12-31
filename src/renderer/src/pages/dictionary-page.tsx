@@ -2,7 +2,6 @@ import { useCallback, useMemo, useRef, useState, type FormEvent, type JSX } from
 import { ArrowRight, BookOpen, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import type { DictionaryCategory, DictionaryEntry } from '@shared/types/dictionary'
 import type { BiasStrength } from '@shared/types/settings'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -34,17 +33,17 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
   label: string
 }> = [
   { value: 'general', label: 'General' },
-  { value: 'code', label: 'Code' },
-  { value: 'person', label: 'Person' },
-  { value: 'product', label: 'Product' },
-  { value: 'acronym', label: 'Acronym' }
+  { value: 'person', label: 'Name' },
+  { value: 'product', label: 'Brand' },
+  { value: 'acronym', label: 'Acronym' },
+  { value: 'code', label: 'Technical' }
 ]
 
 const CATEGORY_LABEL_MAP: Record<DictionaryCategory, string> = {
   general: 'General',
-  code: 'Code',
-  person: 'Person',
-  product: 'Product',
+  code: 'Technical',
+  person: 'Name',
+  product: 'Brand',
   acronym: 'Acronym'
 }
 
@@ -99,7 +98,6 @@ export function DictionaryPage(): JSX.Element {
       setFormError(null)
       setIsSubmitting(true)
 
-      // Clear inputs immediately for crisp tactile rapid entry.
       setTerm('')
       setReplacement('')
 
@@ -113,7 +111,7 @@ export function DictionaryPage(): JSX.Element {
       } catch {
         setTerm(trimmedTerm)
         setReplacement(trimmedReplacement)
-        setFormError('Could not save dictionary term. Please try again.')
+        setFormError('Could not save word. Please try again.')
       } finally {
         setIsSubmitting(false)
       }
@@ -151,48 +149,45 @@ export function DictionaryPage(): JSX.Element {
   const trimmedTermReady = term.trim().length > 0
 
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5">
+    <div className="mx-auto flex w-full max-w-[840px] flex-col gap-5 pb-10">
       {/* Page Header */}
-      <header className="flex items-end justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="font-sans text-[24px] leading-[1.15] font-semibold tracking-wide text-foreground">
+          <div className="flex items-center gap-3">
+            <h1 className="font-sans text-[26px] leading-[1.15] font-bold tracking-tight text-foreground">
               Personal Dictionary
             </h1>
-            <Badge
-              variant="outline"
-              className="border-border bg-card font-mono text-[10px] text-muted-foreground tabular-nums"
-            >
-              {entries.length} {entries.length === 1 ? 'term' : 'terms'}
-            </Badge>
+            <span className="inline-flex items-center rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)] tabular-nums">
+              {entries.length} {entries.length === 1 ? 'word' : 'words'}
+            </span>
           </div>
-          <p className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground">
-            Boost names, acronyms, and repo symbols directly inside TinyASR&apos;s local BPE decoder.
+          <p className="mt-1.5 text-[14px] leading-[1.5] font-medium text-muted-foreground">
+            Add names, brands, and words you want PitchFlow to always spell right.
           </p>
         </div>
       </header>
 
-      {/* Native BPE Biasing Controls Card */}
-      <Card className="gap-0 border-border py-0 shadow-none">
+      {/* Recognition Settings Card */}
+      <Card className="gap-0 rounded-2xl border-border py-0 shadow-none">
         <CardContent className="flex flex-col p-0">
-          {/* Row 1: Bias Strength */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="size-3.5 text-[var(--brand)]" aria-hidden="true" />
-                <span className="text-[13px] font-medium text-foreground">
-                  Native BPE Bias Strength
+          {/* Row 1: Recognition Priority */}
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+            <div className="min-w-[200px] flex-1">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-4 text-[var(--brand)]" aria-hidden="true" />
+                <span className="text-[14px] font-semibold text-foreground">
+                  Recognition Priority
                 </span>
               </div>
-              <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                Controls how strongly TinyASR favors your vocabulary during decoding.
+              <p className="mt-1 text-[13px] font-medium text-muted-foreground">
+                Choose how strongly PitchFlow favors your saved words when listening.
               </p>
             </div>
 
             <div
               role="radiogroup"
-              aria-label="Native BPE Bias Strength"
-              className="inline-flex items-center rounded-lg border border-border bg-muted p-0.5"
+              aria-label="Recognition Priority"
+              className="inline-flex items-center rounded-xl border border-border bg-muted p-1"
             >
               {BIAS_STRENGTH_OPTIONS.map((option) => {
                 const selected = settings.bpeBiasStrength === option.value
@@ -206,7 +201,7 @@ export function DictionaryPage(): JSX.Element {
                     data-testid={`bpe-bias-${option.value}`}
                     onClick={() => handleBiasStrengthChange(option.value)}
                     className={cn(
-                      'rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                      'cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                       selected
                         ? 'bg-card text-foreground shadow-xs ring-1 ring-border'
                         : 'text-muted-foreground hover:text-foreground'
@@ -221,14 +216,14 @@ export function DictionaryPage(): JSX.Element {
 
           <Separator />
 
-          {/* Row 2: App-Aware Auto-Biasing */}
-          <div className="flex items-center justify-between gap-4 px-4 py-3">
+          {/* Row 2: Smart Window Context */}
+          <div className="flex items-center justify-between gap-4 px-5 py-4">
             <label htmlFor="app-aware-bpe-switch" className="min-w-0 flex-1 cursor-pointer">
-              <span className="block text-[13px] font-medium text-foreground">
-                App-Aware Auto-Biasing
+              <span className="block text-[14px] font-semibold text-foreground">
+                Smart Window Context
               </span>
-              <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-                Automatically boosts identifiers, filenames, and names visible in your active window.
+              <span className="mt-1 block text-[13px] font-medium text-muted-foreground">
+                Automatically notices names and terms in your active window to improve spelling.
               </span>
             </label>
 
@@ -237,34 +232,34 @@ export function DictionaryPage(): JSX.Element {
               data-testid="dictionary-app-aware-switch"
               checked={settings.appAwareBpeBiasing}
               onCheckedChange={handleAutoBiasingChange}
-              aria-label="App-Aware Auto-Biasing"
+              aria-label="Smart Window Context"
             />
           </div>
         </CardContent>
       </Card>
 
       {/* Fast Inline Add Form */}
-      <Card className="gap-0 border-border py-0 shadow-none">
-        <CardContent className="p-3.5">
-          <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-2">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_116px_auto]">
+      <Card className="gap-0 rounded-2xl border-border py-0 shadow-none">
+        <CardContent className="p-4.5">
+          <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_130px_auto]">
               <Input
                 ref={termInputRef}
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                placeholder="Term (e.g. TinyASR)"
+                placeholder="Word or name (e.g. PitchFlow)"
                 aria-label="Dictionary term"
                 data-testid="dictionary-term-input"
-                className="h-8 border-border bg-background text-[12.5px] shadow-none"
+                className="h-10 rounded-xl border-border bg-background text-[14px] font-medium shadow-none"
               />
 
               <Input
                 value={replacement}
                 onChange={(event) => setReplacement(event.target.value)}
-                placeholder="Replace with…"
+                placeholder="Spell it as… (optional)"
                 aria-label="Optional replacement"
                 data-testid="dictionary-replacement-input"
-                className="h-8 border-border bg-background text-[12.5px] shadow-none"
+                className="h-10 rounded-xl border-border bg-background text-[14px] font-medium shadow-none"
               />
 
               <Select value={category} onValueChange={handleCategoryChange}>
@@ -272,13 +267,17 @@ export function DictionaryPage(): JSX.Element {
                   size="sm"
                   aria-label="Term category"
                   data-testid="dictionary-category-select"
-                  className="h-8 w-full border-border bg-background text-[12px] shadow-none"
+                  className="h-10 w-full rounded-xl border-border bg-background text-[13.5px] font-medium shadow-none"
                 >
                   <SelectValue placeholder="Category" />
                 </SelectTrigger>
                 <SelectContent position="popper">
                   {CATEGORY_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value} className="text-[12.5px]">
+                    <SelectItem
+                      key={option.value}
+                      value={option.value}
+                      className="text-[13.5px] font-medium"
+                    >
                       {option.label}
                     </SelectItem>
                   ))}
@@ -290,15 +289,15 @@ export function DictionaryPage(): JSX.Element {
                 size="sm"
                 disabled={!trimmedTermReady || isSubmitting}
                 data-testid="dictionary-add-btn"
-                className="h-8 gap-1 px-3 text-[12px]"
+                className="h-10 gap-1.5 rounded-xl bg-gradient-to-b from-[var(--brand)] to-[var(--brand-hover)] px-4 text-[13.5px] font-semibold text-[var(--brand-foreground)] hover:opacity-95"
               >
-                <Plus className="size-3.5" aria-hidden="true" />
+                <Plus className="size-4" aria-hidden="true" />
                 Add
               </Button>
             </div>
 
             {formError !== null && (
-              <p className="text-[11.5px] text-destructive" role="alert">
+              <p className="text-[13px] font-medium text-[var(--danger)]" role="alert">
                 {formError}
               </p>
             )}
@@ -307,27 +306,27 @@ export function DictionaryPage(): JSX.Element {
       </Card>
 
       {/* Searchable Term List */}
-      <section aria-label="Saved dictionary terms" className="flex flex-col gap-2.5">
+      <section aria-label="Saved dictionary words" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Filter terms, replacements, or categories…"
+              placeholder="Filter saved words…"
               aria-label="Filter dictionary terms"
               data-testid="dictionary-search-input"
-              className="h-8 border-border bg-card pr-7 pl-8 text-[12.5px] shadow-none"
+              className="h-10 rounded-xl border-border bg-card pr-9 pl-10 text-[14px] font-medium shadow-none"
             />
             {searchQuery.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear filter"
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
@@ -335,31 +334,31 @@ export function DictionaryPage(): JSX.Element {
           </div>
 
           {searchQuery.trim().length > 0 && (
-            <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+            <span className="shrink-0 text-[13px] font-medium text-muted-foreground tabular-nums">
               {filteredEntries.length} of {entries.length}
             </span>
           )}
         </div>
 
-        <Card className="gap-0 overflow-hidden border-border py-0 shadow-none">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border py-0 shadow-none">
           {isLoading && entries.length === 0 ? (
-            <div className="px-4 py-8 text-center text-[12.5px] text-muted-foreground">
-              Loading vocabulary…
+            <div className="px-5 py-10 text-center text-[14px] font-medium text-muted-foreground">
+              Loading your dictionary…
             </div>
           ) : entries.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center">
-              <div className="mb-1 flex size-8 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
-                <BookOpen className="size-4" aria-hidden="true" />
+            <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+              <div className="mb-1 flex size-10 items-center justify-center rounded-xl border border-border bg-muted text-muted-foreground">
+                <BookOpen className="size-5" aria-hidden="true" />
               </div>
-              <p className="text-[13px] font-medium text-foreground">No custom terms yet</p>
-              <p className="max-w-[360px] text-[12px] leading-[1.5] text-muted-foreground">
-                Add product names, teammate names, or code identifiers above. TinyASR will bias them
-                locally on every dictation.
+              <p className="text-[15px] font-semibold text-foreground">No saved words yet</p>
+              <p className="max-w-[400px] text-[13.5px] leading-[1.55] font-medium text-muted-foreground">
+                Add teammate names, product brands, or custom spellings above so PitchFlow gets them
+                right every time.
               </p>
             </div>
           ) : filteredEntries.length === 0 ? (
-            <div className="px-4 py-8 text-center text-[12.5px] text-muted-foreground">
-              No terms match &ldquo;{searchQuery.trim()}&rdquo;.
+            <div className="px-5 py-10 text-center text-[14px] font-medium text-muted-foreground">
+              No words match &ldquo;{searchQuery.trim()}&rdquo;.
             </div>
           ) : (
             <ul className="divide-y divide-border" role="list">
@@ -367,32 +366,29 @@ export function DictionaryPage(): JSX.Element {
                 <li
                   key={entry.id}
                   data-testid="dictionary-row"
-                  className="group flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-secondary/50"
+                  className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-secondary/50"
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="truncate text-[13px] font-medium text-foreground">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="truncate text-[14.5px] font-semibold text-foreground">
                       {entry.term}
                     </span>
                     {entry.replacement !== null && entry.replacement.length > 0 && (
                       <>
                         <ArrowRight
-                          className="size-3 shrink-0 text-[var(--ink-tertiary)]"
+                          className="size-3.5 shrink-0 text-muted-foreground"
                           aria-hidden="true"
                         />
-                        <span className="truncate font-mono text-[12px] text-[var(--brand)]">
+                        <span className="truncate text-[14px] font-semibold text-[var(--brand)]">
                           {entry.replacement}
                         </span>
                       </>
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className="border-border bg-background/70 px-2 py-0 font-mono text-[10px] font-normal text-muted-foreground"
-                    >
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span className="inline-flex items-center rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)]">
                       {CATEGORY_LABEL_MAP[entry.category]}
-                    </Badge>
+                    </span>
 
                     <Button
                       type="button"
@@ -402,7 +398,7 @@ export function DictionaryPage(): JSX.Element {
                       onClick={() => void handleDelete(entry.id)}
                       aria-label={`Delete ${entry.term}`}
                       data-testid="dictionary-delete-btn"
-                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      className="size-7 rounded-lg text-muted-foreground hover:bg-[var(--danger-solid)] hover:text-[var(--danger-foreground)]"
                     >
                       <Trash2 className="size-3.5" aria-hidden="true" />
                     </Button>

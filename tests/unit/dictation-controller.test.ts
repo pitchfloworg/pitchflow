@@ -868,4 +868,62 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     })
     expect(h.db.dictations.list().items[0].app_name).toBe('Google Chrome')
   })
+
+  it('7.9 Primary + Secondary auto-switching works within a single multilingual pack and automatically includes newly downloaded packs', async () => {
+    const h = createHarness()
+
+    // Case A: Single pack (en-es-it-pt) with Primary = en, Secondary = es -> auto-switches en <-> es only
+    h.db.settings.update({
+      primaryLanguage: 'en',
+      secondaryLanguage: 'es',
+      autoDetectLanguage: true
+    })
+    h.setModelsSnapshot({
+      ...DEFAULT_MODELS_SNAPSHOT,
+      hasTinyLid: true,
+      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, DEFAULT_ASR_PACK_ID]
+    })
+
+    const bilingualSessionId = await startListeningSession(h)
+    const bilingualPayload = h.startedSessions[h.startedSessions.length - 1]
+    expect(bilingualPayload.autoDetect).toBe(true)
+    expect(bilingualPayload.candidateLanguages).toEqual(['en', 'es'])
+    expect(bilingualPayload.installedPacksByLang).toEqual({
+      en: 'en-es-it-pt.tzf',
+      es: 'en-es-it-pt.tzf'
+    })
+
+    await finishWithFinal(h, bilingualSessionId, {
+      text: 'Hola mundo',
+      language: 'es',
+      inferenceMs: 70,
+      audioMs: 1100
+    })
+    expect(h.db.dictations.list().items[0].language).toBe('es')
+
+    // Case B: User later downloads Japanese ('ja') pack -> automatically added to candidates
+    h.setModelsSnapshot({
+      ...DEFAULT_MODELS_SNAPSHOT,
+      hasTinyLid: true,
+      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, DEFAULT_ASR_PACK_ID, 'ja']
+    })
+
+    const trilingualSessionId = await startListeningSession(h)
+    const trilingualPayload = h.startedSessions[h.startedSessions.length - 1]
+    expect(trilingualPayload.autoDetect).toBe(true)
+    expect(trilingualPayload.candidateLanguages).toEqual(['en', 'es', 'ja'])
+    expect(trilingualPayload.installedPacksByLang).toEqual({
+      en: 'en-es-it-pt.tzf',
+      es: 'en-es-it-pt.tzf',
+      ja: 'ja.tzf'
+    })
+
+    await finishWithFinal(h, trilingualSessionId, {
+      text: 'こんにちは',
+      language: 'ja',
+      inferenceMs: 75,
+      audioMs: 1200
+    })
+    expect(h.db.dictations.list().items[0].language).toBe('ja')
+  })
 })

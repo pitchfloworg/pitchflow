@@ -3,11 +3,9 @@ import {
   ArrowRight,
   BookPlus,
   Check,
-  Code2,
   Copy,
   Mic,
   Search,
-  Sparkles,
   Trash2,
   Volume1,
   X
@@ -17,7 +15,6 @@ import type { DictionaryCategory } from '@shared/types/dictionary'
 import { KeycapBadge } from '@/components/brand/keycap-badge'
 import { PitchFlowMark } from '@/components/brand/pitchflow-mark'
 import type { DashboardViewId } from '@/components/layout/sidebar-nav'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -92,7 +89,6 @@ function extractPreferredDictionaryTerm(text: string): string | null {
     return null
   }
 
-  // 1. Technical identifier (camelCase, PascalCase internal caps, snake_case, kebab, dot-ext, acronym)
   const technical = tokens.find(
     (token) =>
       /[A-Z].*[a-z].*[A-Z]|[a-z][A-Z]/.test(token) ||
@@ -104,7 +100,6 @@ function extractPreferredDictionaryTerm(text: string): string | null {
     return technical
   }
 
-  // 2. Capitalized proper noun after the first word
   const properNoun = tokens
     .slice(1)
     .find((token) => /^[A-Z][a-z]{1,}$/.test(token) && !COMMON_STOPWORDS.has(token.toLowerCase()))
@@ -112,7 +107,6 @@ function extractPreferredDictionaryTerm(text: string): string | null {
     return properNoun
   }
 
-  // 3. First non-stopword token, falling back to first token
   return (
     tokens.find((token) => !COMMON_STOPWORDS.has(token.toLowerCase()) && token.length >= 3) ??
     tokens[0]
@@ -210,60 +204,31 @@ function HistoryCard({
     <article
       ref={cardRef}
       data-testid="history-item"
-      className="group rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-[var(--border-strong)]"
+      className="group rounded-2xl border border-border bg-card px-5 py-4 transition-colors hover:border-[var(--border-strong)]"
     >
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2.5">
         {/* Left Metadata Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <time
             dateTime={new Date(record.created_at).toISOString()}
-            className="font-mono text-[11px] text-muted-foreground tabular-nums"
+            className="text-[12.5px] font-medium text-muted-foreground tabular-nums"
           >
             {formatRelativeTime(record.created_at)}
           </time>
 
-          <Badge
-            variant="outline"
-            className="h-5 rounded-md border-border bg-background px-1.5 text-[10.5px] font-medium text-muted-foreground"
-          >
+          <span className="inline-flex items-center rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)]">
             {sourceApp}
-          </Badge>
+          </span>
 
-          <Badge
-            variant="outline"
-            className="h-5 rounded-md border-border bg-background px-1.5 font-mono text-[10.5px] font-medium text-foreground tabular-nums"
-          >
+          <span className="inline-flex items-center rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)] tabular-nums">
             {formatLatency(record.inference_ms)}
-          </Badge>
-
-          {record.bpe_terms_count > 0 && (
-            <Badge
-              variant="outline"
-              className="h-5 gap-1 rounded-md border-[var(--brand)]/30 bg-[var(--brand-soft)] px-1.5 font-mono text-[10.5px] font-medium text-[var(--brand)] tabular-nums"
-            >
-              <Sparkles aria-hidden="true" className="size-2.5" />
-              BPE +{record.bpe_terms_count}
-            </Badge>
-          )}
-
-          {record.code_speak_used === 1 && (
-            <Badge
-              variant="outline"
-              className="h-5 gap-1 rounded-md border-border bg-[var(--bg-sidebar)] px-1.5 font-mono text-[10.5px] font-medium text-foreground"
-            >
-              <Code2 aria-hidden="true" className="size-2.5" />
-              {'</>'}
-            </Badge>
-          )}
+          </span>
 
           {record.whisper_used === 1 && (
-            <Badge
-              variant="outline"
-              className="h-5 gap-1 rounded-md border-[var(--warning)]/35 bg-[var(--warning)]/10 px-1.5 font-mono text-[10.5px] font-medium text-[var(--warning)]"
-            >
-              <Volume1 aria-hidden="true" className="size-2.5" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warning-solid)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--warning-foreground)]">
+              <Volume1 aria-hidden="true" className="size-3" />
               Whisper
-            </Badge>
+            </span>
           )}
         </div>
 
@@ -279,13 +244,13 @@ function HistoryCard({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="sm"
             data-testid="history-item-copy"
             onClick={() => {
               void handleCopyClick()
             }}
             className={cn(
-              'h-6 px-2 text-[11px] font-medium',
+              'h-7 gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium',
               copied
                 ? 'text-[var(--success)] hover:text-[var(--success)]'
                 : 'text-muted-foreground hover:text-foreground'
@@ -293,12 +258,12 @@ function HistoryCard({
           >
             {copied ? (
               <>
-                <Check aria-hidden="true" className="size-3" />
-                Copied ✓
+                <Check aria-hidden="true" className="size-3.5" />
+                Copied
               </>
             ) : (
               <>
-                <Copy aria-hidden="true" className="size-3" />
+                <Copy aria-hidden="true" className="size-3.5" />
                 Copy
               </>
             )}
@@ -307,15 +272,15 @@ function HistoryCard({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="sm"
             data-testid="history-item-add-dict"
-            title="Highlight any word or click to add key term to Personal Dictionary"
+            title="Highlight any word or click to save it to your Personal Dictionary"
             onMouseDown={handleDictionaryMouseDown}
             onClick={() => {
               void handleAddDictionaryClick()
             }}
             className={cn(
-              'h-6 px-2 text-[11px] font-medium',
+              'h-7 gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium',
               addedTerm
                 ? 'text-[var(--brand)] hover:text-[var(--brand)]'
                 : 'text-muted-foreground hover:text-foreground'
@@ -323,12 +288,13 @@ function HistoryCard({
           >
             {addedTerm ? (
               <>
-                <Check aria-hidden="true" className="size-3" />
-                <span className="max-w-[96px] truncate">+ {addedTerm}</span>
+                <Check aria-hidden="true" className="size-3.5" />
+                <span className="max-w-[110px] truncate">+ {addedTerm}</span>
               </>
             ) : (
               <>
-                <BookPlus aria-hidden="true" className="size-3" />+ Dictionary
+                <BookPlus aria-hidden="true" className="size-3.5" />
+                Save Word
               </>
             )}
           </Button>
@@ -343,14 +309,14 @@ function HistoryCard({
             onClick={() => {
               void handleDeleteClick()
             }}
-            className="text-muted-foreground hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"
+            className="size-7 rounded-lg text-muted-foreground hover:bg-[var(--danger-solid)] hover:text-[var(--danger-foreground)]"
           >
-            <Trash2 aria-hidden="true" className="size-3" />
+            <Trash2 aria-hidden="true" className="size-3.5" />
           </Button>
         </div>
       </div>
 
-      <p className="text-[13.5px] leading-[1.55] break-words whitespace-pre-wrap text-foreground select-text">
+      <p className="text-[15px] leading-[1.6] break-words whitespace-pre-wrap text-foreground select-text">
         {record.text}
       </p>
     </article>
@@ -377,7 +343,6 @@ export function HomePage({
   const { upsert } = useDictionary()
   const { settings } = useSettings()
 
-  // Focus search input on ⌘K / Ctrl+K
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -390,7 +355,6 @@ export function HomePage({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  // Auto-reset Clear All confirmation after 4 seconds
   useEffect(() => {
     if (!confirmClearAll) return
     const timer = window.setTimeout(() => setConfirmClearAll(false), 4000)
@@ -430,76 +394,72 @@ export function HomePage({
   const voiceSpeedLabel = stats.avgWpm > 0 ? `${stats.avgWpm} WPM` : '--'
 
   return (
-    <div data-testid="home-page" className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
-      {/* Top 4-Stat Hairline Strip */}
-      <section aria-label="Dictation telemetry summary" className="grid grid-cols-4 gap-2.5">
-        <Card className="gap-1 rounded-xl border border-border bg-card px-3.5 py-3 shadow-none">
-          <span className="text-[11px] font-medium text-muted-foreground">Words Today</span>
+    <div data-testid="home-page" className="mx-auto flex w-full max-w-[840px] flex-col gap-5 pb-10">
+      {/* Top 4-Stat Strip */}
+      <section aria-label="Dictation summary" className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+        <Card className="gap-1.5 rounded-2xl border border-border bg-card px-4.5 py-4 shadow-none">
+          <span className="text-[13px] font-medium text-muted-foreground">Words Today</span>
           <span
             data-testid="stat-words-today"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
+            className="text-[24px] leading-tight font-bold text-foreground tabular-nums"
           >
             {stats.wordsToday.toLocaleString()}
           </span>
-          <span className="font-mono text-[10.5px] text-[var(--ink-tertiary)] tabular-nums">
+          <span className="text-[12.5px] font-medium text-muted-foreground tabular-nums">
             {stats.totalWords.toLocaleString()} all time
           </span>
         </Card>
 
-        <Card className="gap-1 rounded-xl border border-border bg-card px-3.5 py-3 shadow-none">
-          <span className="text-[11px] font-medium text-muted-foreground">Avg Latency</span>
+        <Card className="gap-1.5 rounded-2xl border border-border bg-card px-4.5 py-4 shadow-none">
+          <span className="text-[13px] font-medium text-muted-foreground">Response Time</span>
           <span
             data-testid="stat-avg-latency"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
+            className="text-[24px] leading-tight font-bold text-foreground tabular-nums"
           >
             {avgLatencyLabel}
           </span>
-          <span className="font-mono text-[10.5px] text-[var(--ink-tertiary)] tabular-nums">
-            local WASM
-          </span>
+          <span className="text-[12.5px] font-medium text-muted-foreground">on-device</span>
         </Card>
 
-        <Card className="gap-1 rounded-xl border border-border bg-card px-3.5 py-3 shadow-none">
-          <span className="text-[11px] font-medium text-muted-foreground">Voice Speed</span>
+        <Card className="gap-1.5 rounded-2xl border border-border bg-card px-4.5 py-4 shadow-none">
+          <span className="text-[13px] font-medium text-muted-foreground">Voice Speed</span>
           <span
             data-testid="stat-voice-speed"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
+            className="text-[24px] leading-tight font-bold text-foreground tabular-nums"
           >
             {voiceSpeedLabel}
           </span>
           <div className="flex items-center">
             {stats.speedMultiplier > 0 ? (
-              <span className="inline-flex items-center rounded bg-[var(--brand-soft)] px-1.5 py-px font-mono text-[10px] font-medium text-[var(--brand)] tabular-nums">
-                {stats.speedMultiplier}× typing
+              <span className="inline-flex items-center rounded-full bg-[var(--brand)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--brand-foreground)] tabular-nums">
+                {stats.speedMultiplier}× faster
               </span>
             ) : (
-              <span className="font-mono text-[10.5px] text-[var(--ink-tertiary)] tabular-nums">
-                0× typing
+              <span className="text-[12.5px] font-medium text-muted-foreground">
+                faster than typing
               </span>
             )}
           </div>
         </Card>
 
-        <Card className="gap-1 rounded-xl border border-border bg-card px-3.5 py-3 shadow-none">
-          <span className="text-[11px] font-medium text-muted-foreground">Time Saved</span>
+        <Card className="gap-1.5 rounded-2xl border border-border bg-card px-4.5 py-4 shadow-none">
+          <span className="text-[13px] font-medium text-muted-foreground">Time Saved</span>
           <span
             data-testid="stat-time-saved"
-            className="font-mono text-[20px] leading-tight font-semibold tracking-wide text-foreground tabular-nums"
+            className="text-[24px] leading-tight font-bold text-foreground tabular-nums"
           >
             {formatDurationSeconds(stats.timeSavedSeconds)}
           </span>
-          <span className="font-mono text-[10.5px] text-[var(--ink-tertiary)] tabular-nums">
-            vs 45 WPM typing
-          </span>
+          <span className="text-[12.5px] font-medium text-muted-foreground">vs typing</span>
         </Card>
       </section>
 
       {/* Search & Controls Toolbar */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative min-w-[220px] flex-1">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             ref={searchInputRef}
@@ -507,9 +467,9 @@ export function HomePage({
             value={search}
             onChange={(event) => handleSearchChange(event.target.value)}
             data-testid="history-search-input"
-            placeholder="Search transcripts or apps…"
+            placeholder="Search your dictations or apps…"
             aria-label="Search dictation history"
-            className="h-8 rounded-lg border-border bg-card pr-14 pl-8.5 text-[13px] shadow-none placeholder:text-muted-foreground/75 focus-visible:border-[var(--brand)] focus-visible:ring-[var(--brand)]/20"
+            className="h-10 rounded-xl border-border bg-card pr-14 pl-10 text-[14px] font-medium shadow-none placeholder:text-muted-foreground/80 focus-visible:border-[var(--brand)] focus-visible:ring-[var(--brand)]/20"
           />
           {search.length > 0 ? (
             <button
@@ -519,47 +479,46 @@ export function HomePage({
                 handleSearchChange('')
                 searchInputRef.current?.focus()
               }}
-              className="absolute top-1/2 right-2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="absolute top-1/2 right-2.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
-              <X aria-hidden="true" className="size-3" />
+              <X aria-hidden="true" className="size-3.5" />
             </button>
           ) : (
-            <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+            <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-md border border-border bg-[var(--badge-neutral-bg)] px-2 py-0.5 font-mono text-[11px] font-semibold leading-none text-[var(--badge-neutral-fg)]">
               ⌘K
             </kbd>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-3">
           <span
             data-testid="history-total-count"
-            className="font-mono text-[11px] text-muted-foreground tabular-nums"
+            className="text-[13px] font-medium text-muted-foreground tabular-nums"
           >
             {total.toLocaleString()} {total === 1 ? 'dictation' : 'dictations'}
           </span>
 
           {(total > 0 || items.length > 0) &&
             (confirmClearAll ? (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <Button
                   type="button"
-                  variant="destructive"
-                  size="xs"
+                  size="sm"
                   data-testid="history-clear-all-confirm"
                   disabled={isClearingAll}
                   onClick={() => {
                     void handleClearAll()
                   }}
-                  className="h-6 px-2 text-[11px]"
+                  className="h-8 rounded-lg bg-[var(--danger-solid)] px-3 text-[12.5px] font-semibold text-[var(--danger-foreground)] hover:opacity-90"
                 >
                   {isClearingAll ? 'Clearing…' : 'Confirm Clear'}
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
-                  size="xs"
+                  size="sm"
                   onClick={() => setConfirmClearAll(false)}
-                  className="h-6 px-1.5 text-[11px] text-muted-foreground"
+                  className="h-8 rounded-lg px-2.5 text-[12.5px] font-medium text-muted-foreground"
                 >
                   Cancel
                 </Button>
@@ -568,10 +527,10 @@ export function HomePage({
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="sm"
                 data-testid="history-clear-all"
                 onClick={() => setConfirmClearAll(true)}
-                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-[var(--danger)]"
+                className="h-8 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground hover:text-[var(--danger)]"
               >
                 Clear All
               </Button>
@@ -580,12 +539,12 @@ export function HomePage({
       </div>
 
       {/* Chronological Dictation Feed */}
-      <section aria-label="Recent dictations" className="flex flex-col gap-2">
+      <section aria-label="Recent dictations" className="flex flex-col gap-3">
         {items.length === 0 && !isLoading ? (
           search.trim().length > 0 ? (
-            <Card className="items-center gap-2 rounded-xl border border-dashed border-border bg-card/60 px-6 py-10 text-center shadow-none">
-              <Search aria-hidden="true" className="size-5 text-muted-foreground" />
-              <p className="text-[13px] font-medium text-foreground">
+            <Card className="items-center gap-3 rounded-2xl border border-dashed border-border bg-card px-8 py-12 text-center shadow-none">
+              <Search aria-hidden="true" className="size-6 text-muted-foreground" />
+              <p className="text-[15px] font-semibold text-foreground">
                 No dictations match &ldquo;{search.trim()}&rdquo;
               </p>
               <Button
@@ -593,7 +552,7 @@ export function HomePage({
                 variant="outline"
                 size="sm"
                 onClick={() => handleSearchChange('')}
-                className="mt-1 h-7 text-[12px]"
+                className="mt-1 h-9 rounded-xl px-4 text-[13.5px] font-medium"
               >
                 Clear search
               </Button>
@@ -601,20 +560,20 @@ export function HomePage({
           ) : (
             <Card
               data-testid="history-empty-state"
-              className="items-center gap-3 rounded-xl border border-border bg-card px-6 py-12 text-center shadow-none"
+              className="items-center gap-4 rounded-2xl border border-border bg-card px-8 py-14 text-center shadow-none"
             >
-              <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-background">
-                <PitchFlowMark size={20} />
+              <div className="flex size-12 items-center justify-center rounded-2xl border border-border bg-background">
+                <PitchFlowMark size={24} />
               </div>
 
-              <div className="space-y-1">
-                <h2 className="font-sans text-[22px] leading-[1.15] font-semibold tracking-wide text-foreground">
+              <div className="space-y-2">
+                <h2 className="font-sans text-[24px] leading-[1.2] font-bold tracking-tight text-foreground">
                   Ready for your first sentence.
                 </h2>
-                <p className="flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-muted-foreground">
+                <p className="flex flex-wrap items-center justify-center gap-2 text-[14.5px] font-medium text-muted-foreground">
                   <span>Hold</span>
                   <KeycapBadge label={hotkeyLabel} size="sm" />
-                  <span>anywhere on your Mac to dictate — or try the Scratchpad.</span>
+                  <span>anywhere on your Mac to dictate, or test it in the Scratchpad.</span>
                 </p>
               </div>
 
@@ -624,11 +583,11 @@ export function HomePage({
                   size="sm"
                   data-testid="empty-open-scratchpad"
                   onClick={() => onNavigate('scratchpad')}
-                  className="mt-1 gap-1.5 bg-[var(--brand)] text-[var(--brand-foreground)] hover:bg-[var(--brand-hover)]"
+                  className="mt-1 h-10 gap-2 rounded-xl bg-gradient-to-b from-[var(--brand)] to-[var(--brand-hover)] px-5 text-[14px] font-semibold text-[var(--brand-foreground)] shadow-sm hover:opacity-95"
                 >
-                  <Mic aria-hidden="true" className="size-3.5" />
+                  <Mic aria-hidden="true" className="size-4" />
                   Try Scratchpad
-                  <ArrowRight aria-hidden="true" className="size-3.5" />
+                  <ArrowRight aria-hidden="true" className="size-4" />
                 </Button>
               )}
             </Card>
@@ -653,7 +612,7 @@ export function HomePage({
                   size="sm"
                   data-testid="history-load-more"
                   onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
-                  className="h-8 border-border bg-card px-4 font-mono text-[11.5px] text-foreground shadow-none hover:bg-[var(--bg-surface-hover)]"
+                  className="h-9 rounded-xl border-border bg-card px-5 text-[13.5px] font-semibold text-foreground shadow-none hover:bg-[var(--bg-surface-hover)]"
                 >
                   Load more ({Math.max(0, total - items.length)} remaining)
                 </Button>

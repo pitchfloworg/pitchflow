@@ -6,18 +6,20 @@ import {
   CheckCircle2,
   Download,
   Globe,
-  ShieldCheck,
+  Languages,
+  Sparkles,
   X
 } from 'lucide-react'
 import {
-  ASR_LANGUAGE_PACKS,
   CORE_AUX_MODELS,
-  DEFAULT_ASR_PACK_ID,
   SILERO_VAD_ID,
-  TINYPAR_ID
+  SUPPORTED_LANGUAGES,
+  TINYLID_ID,
+  TINYPAR_ID,
+  getLanguageName,
+  getPacksForLanguages
 } from '@shared/constants/models'
 import type { DownloadProgress, ModelCatalogEntry, ModelDownloadPhase } from '@shared/types/model'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -40,8 +42,8 @@ export interface StepModelDownloadProps {
   onBack: () => void
 }
 
-const DEFAULT_PACK_DISPLAY_LABEL = 'English + ES/IT/PT'
-const FALLBACK_TOTAL_BYTES = 34_853_528 // en-es-it-pt + Silero VAD + TinyPar (~34.8 MB)
+const SECONDARY_NONE_VALUE = '__none__'
+const FALLBACK_SINGLE_BYTES = 38_700_000
 
 const ACTIVE_PHASES: ReadonlySet<ModelDownloadPhase> = new Set([
   'queued',
@@ -50,25 +52,18 @@ const ACTIVE_PHASES: ReadonlySet<ModelDownloadPhase> = new Set([
   'extracting'
 ])
 
-function formatPackCompactLabel(entry: ModelCatalogEntry): string {
-  if (entry.id === DEFAULT_ASR_PACK_ID) {
-    return DEFAULT_PACK_DISPLAY_LABEL
-  }
-  return entry.label
-}
-
 function formatPhaseStatus(phase: ModelDownloadPhase): string {
   switch (phase) {
     case 'queued':
-      return 'Preparing download'
+      return 'Preparing…'
     case 'downloading':
-      return 'Downloading'
+      return 'Downloading…'
     case 'verifying':
-      return 'Verifying SHA-256'
+      return 'Checking files…'
     case 'extracting':
-      return 'Extracting locally'
+      return 'Setting up…'
     case 'ready':
-      return 'SHA-256 Verified'
+      return 'Ready'
     case 'cancelled':
       return 'Cancelled'
     case 'error':
@@ -87,18 +82,18 @@ function formatErrorMessage(err: unknown): string {
   if (err instanceof Error && err.message.trim().length > 0) {
     return err.message
   }
-  return 'Could not reach Hugging Face. Check your connection or skip for now.'
+  return 'Could not connect to download your language files. Check your internet connection or skip for now.'
 }
 
 function computeRequiredDownloadBytes(
-  selectedPack: ModelCatalogEntry | undefined,
+  neededPacks: readonly ModelCatalogEntry[],
   installedSet: ReadonlySet<string>,
   catalog: readonly ModelCatalogEntry[]
 ): number {
   const auxSource = catalog.length > 0 ? catalog : CORE_AUX_MODELS
   let bytes = 0
 
-  for (const coreId of [SILERO_VAD_ID, TINYPAR_ID]) {
+  for (const coreId of [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID]) {
     if (!installedSet.has(coreId)) {
       const coreEntry = auxSource.find((entry) => entry.id === coreId)
       if (coreEntry) {
@@ -107,12 +102,14 @@ function computeRequiredDownloadBytes(
     }
   }
 
-  if (selectedPack && !installedSet.has(selectedPack.id)) {
-    bytes += selectedPack.gzipBytes
+  for (const pack of neededPacks) {
+    if (!installedSet.has(pack.id)) {
+      bytes += pack.gzipBytes
+    }
   }
 
-  if (bytes === 0 && !selectedPack) {
-    return FALLBACK_TOTAL_BYTES
+  if (bytes === 0 && neededPacks.length === 0) {
+    return FALLBACK_SINGLE_BYTES
   }
 
   return bytes
@@ -122,140 +119,136 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
   const { catalog, status, progressByPack, download, cancelDownload } = useModels()
   const { settings, updateSetting } = useSettings()
 
-  const [selectedPackId, setSelectedPackId] = useState<string>(DEFAULT_ASR_PACK_ID)
-  const [downloadingPackId, setDownloadingPackId] = useState<string | null>(null)
+  const [primaryLang, setPrimaryLang] = useState<string>(settings.primaryLanguage || 'en')
+  const [secondaryLang, setSecondaryLang] = useState<string | null>(
+    settings.secondaryLanguage ?? null
+  )
+  const [activeQueuePackId, setActiveQueuePackId] = useState<string | null>(null)
+  const [queueProgress, setQueueProgress] = useState<{ index: number; total: number } | null>(null)
   const [isCancelling, setIsCancelling] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
 
-  const asrPacks = useMemo(() => {
-    const fromCatalog = catalog.filter((entry) => entry.kind === 'asr')
-    return fromCatalog.length > 0 ? fromCatalog : [...ASR_LANGUAGE_PACKS]
-  }, [catalog])
-
-  const { featuredPacks, otherPacks } = useMemo(() => {
-    const featured: ModelCatalogEntry[] = []
-    const other: ModelCatalogEntry[] = []
-    for (const pack of asrPacks) {
-      if (pack.isDefaultPack || pack.featured) {
-        featured.push(pack)
-      } else {
-        other.push(pack)
-      }
-    }
-    return { featuredPacks: featured, otherPacks: other }
-  }, [asrPacks])
-
   const installedSet = useMemo(() => new Set(status.installedIds), [status.installedIds])
 
-  const selectedPack = useMemo(
-    () => asrPacks.find((pack) => pack.id === selectedPackId) ?? asrPacks[0],
-    [asrPacks, selectedPackId]
+  const { featuredLanguages, otherLanguages } = useMemo(() => {
+    const featured = SUPPORTED_LANGUAGES.filter((l) => l.featured)
+    const other = SUPPORTED_LANGUAGES.filter((l) => !l.featured)
+    return { featuredLanguages: featured, otherLanguages: other }
+  }, [])
+
+  const requiredPacks = useMemo(
+    () => getPacksForLanguages(primaryLang, secondaryLang, status.installedIds),
+    [primaryLang, secondaryLang, status.installedIds]
   )
 
-  const effectivePackId = selectedPack?.id ?? DEFAULT_ASR_PACK_ID
+  const missingPacks = useMemo(
+    () => requiredPacks.filter((pack) => !installedSet.has(pack.id)),
+    [installedSet, requiredPacks]
+  )
+
+  const allSelectedInstalled =
+    status.coreReady && requiredPacks.length > 0 && missingPacks.length === 0
+
+  const estimatedBytes = useMemo(
+    () => computeRequiredDownloadBytes(requiredPacks, installedSet, catalog),
+    [catalog, installedSet, requiredPacks]
+  )
 
   const activePackId = useMemo(() => {
-    if (downloadingPackId) {
-      return downloadingPackId
-    }
-    const activeFromSnapshot = status.activeDownloads.find((id) =>
-      asrPacks.some((pack) => pack.id === id)
-    )
-    if (activeFromSnapshot) {
-      return activeFromSnapshot
-    }
+    if (activeQueuePackId) return activeQueuePackId
+    const activeFromSnapshot = status.activeDownloads[0]
+    if (activeFromSnapshot) return activeFromSnapshot
     const activeFromProgress = Object.values(progressByPack).find((entry) =>
       ACTIVE_PHASES.has(entry.phase)
     )
     return activeFromProgress?.packId ?? null
-  }, [asrPacks, downloadingPackId, progressByPack, status.activeDownloads])
+  }, [activeQueuePackId, progressByPack, status.activeDownloads])
 
   const activeProgress: DownloadProgress | undefined = activePackId
     ? progressByPack[activePackId]
-    : progressByPack[effectivePackId]
+    : undefined
 
   const isDownloading =
     activePackId !== null &&
-    (downloadingPackId !== null ||
+    (activeQueuePackId !== null ||
       status.activeDownloads.includes(activePackId) ||
       (activeProgress !== undefined && ACTIVE_PHASES.has(activeProgress.phase)))
 
-  const isSelectedPackInstalled =
-    status.coreReady && installedSet.has(effectivePackId)
-
-  const estimatedBytes = useMemo(
-    () => computeRequiredDownloadBytes(selectedPack, installedSet, catalog),
-    [catalog, installedSet, selectedPack]
-  )
-
-  const totalBundleBytes = useMemo(() => {
-    const auxSource = catalog.length > 0 ? catalog : CORE_AUX_MODELS
-    const coreBytes = [SILERO_VAD_ID, TINYPAR_ID].reduce((sum, id) => {
-      const entry = auxSource.find((item) => item.id === id)
-      return sum + (entry?.gzipBytes ?? 0)
-    }, 0)
-    return (selectedPack?.gzipBytes ?? 0) + coreBytes || FALLBACK_TOTAL_BYTES
-  }, [catalog, selectedPack])
-
-  const syncPrimaryLanguage = useCallback(
-    (pack: ModelCatalogEntry | undefined) => {
-      const primaryLang = pack?.languages[0]
-      if (primaryLang && primaryLang !== settings.primaryLanguage) {
-        void updateSetting('primaryLanguage', primaryLang).catch(() => undefined)
+  const handlePrimaryChange = useCallback(
+    (nextCode: string) => {
+      setPrimaryLang(nextCode)
+      if (secondaryLang === nextCode) {
+        setSecondaryLang(null)
+        void updateSetting('secondaryLanguage', null).catch(() => undefined)
       }
-    },
-    [settings.primaryLanguage, updateSetting]
-  )
-
-  const handlePackChange = useCallback(
-    (nextPackId: string) => {
-      setSelectedPackId(nextPackId)
       setDownloadError(null)
-      const nextPack = asrPacks.find((pack) => pack.id === nextPackId)
-      if (nextPack && installedSet.has(nextPack.id)) {
-        syncPrimaryLanguage(nextPack)
+      void updateSetting('primaryLanguage', nextCode).catch(() => undefined)
+    },
+    [secondaryLang, updateSetting]
+  )
+
+  const handleSecondaryChange = useCallback(
+    (nextValue: string) => {
+      const resolved = nextValue === SECONDARY_NONE_VALUE ? null : nextValue
+      setSecondaryLang(resolved)
+      setDownloadError(null)
+      void updateSetting('secondaryLanguage', resolved).catch(() => undefined)
+      if (resolved) {
+        void updateSetting('autoDetectLanguage', true).catch(() => undefined)
       }
     },
-    [asrPacks, installedSet, syncPrimaryLanguage]
+    [updateSetting]
   )
 
   const handleStartDownload = useCallback(async () => {
-    const targetPackId = effectivePackId
     setDownloadError(null)
-    setDownloadingPackId(targetPackId)
+    const packsToInstall =
+      missingPacks.length > 0 ? missingPacks : requiredPacks.slice(0, 1)
+    if (packsToInstall.length === 0) return
 
     try {
-      const nextStatus = await download(targetPackId)
-      if (nextStatus.ready) {
-        syncPrimaryLanguage(selectedPack)
+      await updateSetting('primaryLanguage', primaryLang)
+      await updateSetting('secondaryLanguage', secondaryLang)
+      await updateSetting('autoDetectLanguage', true)
+
+      for (let i = 0; i < packsToInstall.length; i += 1) {
+        const pack = packsToInstall[i]
+        setActiveQueuePackId(pack.id)
+        setQueueProgress({ index: i + 1, total: packsToInstall.length })
+        await download(pack.id)
       }
     } catch (err: unknown) {
       if (!isCancellationError(err)) {
         setDownloadError(formatErrorMessage(err))
       }
     } finally {
-      setDownloadingPackId(null)
+      setActiveQueuePackId(null)
+      setQueueProgress(null)
     }
-  }, [download, effectivePackId, selectedPack, syncPrimaryLanguage])
+  }, [download, missingPacks, primaryLang, requiredPacks, secondaryLang, updateSetting])
 
   const handleCancelDownload = useCallback(async () => {
-    const targetId = activePackId ?? effectivePackId
+    const targetId = activePackId
+    if (!targetId) return
     setIsCancelling(true)
     try {
       await cancelDownload(targetId)
       setDownloadError(null)
     } finally {
       setIsCancelling(false)
-      setDownloadingPackId(null)
+      setActiveQueuePackId(null)
+      setQueueProgress(null)
     }
-  }, [activePackId, cancelDownload, effectivePackId])
+  }, [activePackId, cancelDownload])
 
-  const progressTotalBytes =
-    activeProgress && activeProgress.totalBytes > 0
-      ? activeProgress.totalBytes
-      : estimatedBytes || FALLBACK_TOTAL_BYTES
-  const progressDownloadedBytes = activeProgress?.downloadedBytes ?? 0
-  const progressPercent = Math.max(0, Math.min(100, Math.round(activeProgress?.percent ?? 0)))
+  const packPercent = Math.max(0, Math.min(100, Math.round(activeProgress?.percent ?? 0)))
+  const overallPercent = useMemo(() => {
+    if (!queueProgress || queueProgress.total <= 1) return packPercent
+    const completedFraction = (queueProgress.index - 1) / queueProgress.total
+    const currentFraction = packPercent / 100 / queueProgress.total
+    return Math.max(0, Math.min(100, Math.round((completedFraction + currentFraction) * 100)))
+  }, [packPercent, queueProgress])
+
   const progressPhase: ModelDownloadPhase = activeProgress?.phase ?? 'downloading'
   const speedText =
     activeProgress && activeProgress.speedBps > 0
@@ -265,146 +258,205 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
   const errorBannerText =
     downloadError ?? (activeProgress?.phase === 'error' ? activeProgress.error ?? null : null)
 
-  const installedPackLabel = useMemo(() => {
-    const installedAsr = asrPacks.find((pack) => installedSet.has(pack.id))
-    return installedAsr ? formatPackCompactLabel(installedAsr) : DEFAULT_PACK_DISPLAY_LABEL
-  }, [asrPacks, installedSet])
+  const primaryName = getLanguageName(primaryLang)
+  const secondaryName = secondaryLang ? getLanguageName(secondaryLang) : null
+  const languageSummaryLabel = secondaryName
+    ? `${primaryName} & ${secondaryName}`
+    : primaryName
 
   return (
     <section
-      aria-label="TinyASR Engine Download"
-      className="flex h-full w-full flex-col justify-between px-6 py-5"
+      aria-label="Choose Your Languages"
+      className="flex h-full w-full flex-col justify-between px-6 py-6"
     >
-      <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-center">
-        <div className="mb-4">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-medium tracking-[0.14em] text-[var(--ink-tertiary)] uppercase">
-              Step 03 · Local Speech Engine
+      <div className="mx-auto flex w-full max-w-[580px] flex-1 flex-col justify-center">
+        <div className="mb-6">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold tracking-wide text-[var(--brand)] uppercase">
+              Step 3 · Languages
             </span>
-            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-              {status.ready
-                ? `${formatBytes(status.totalDiskBytes || totalBundleBytes)} local`
-                : `~${formatBytes(estimatedBytes || totalBundleBytes)} download`}
+            <span className="rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)] tabular-nums">
+              {allSelectedInstalled
+                ? 'Ready offline'
+                : `~${formatBytes(estimatedBytes || FALLBACK_SINGLE_BYTES)} download`}
             </span>
           </div>
 
-          <h2 className="font-sans text-[26px] leading-[1.15] font-semibold tracking-wide text-foreground">
-            Install the TinyASR engine.
+          <h2 className="font-sans text-[28px] leading-[1.15] font-semibold tracking-wide text-foreground">
+            Choose your languages.
           </h2>
-          <p className="mt-1.5 text-[13px] leading-[1.5] text-muted-foreground">
-            One-time verified download of Silero VAD, TinyPar, and your language pack. Works
-            completely offline thereafter.
+          <p className="mt-2 text-[14.5px] leading-[1.55] font-medium text-muted-foreground">
+            Pick your main language and an optional second language. PitchFlow detects what
+            you&apos;re speaking and switches automatically.
           </p>
         </div>
 
-        <Card className="gap-0 overflow-hidden rounded-xl border border-border bg-card py-0 shadow-none">
-          {/* Language Pack Picker Row */}
-          <div className="flex flex-col gap-2.5 px-4 py-3.5">
-            <div className="flex items-center justify-between gap-2">
+        <Card className="gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 shadow-none">
+          {/* Primary & Secondary Language Selectors */}
+          <div className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-2">
+            {/* Primary Language */}
+            <div className="flex flex-col gap-2">
               <label
-                htmlFor="onboarding-pack-select"
-                className="flex items-center gap-1.5 text-[12px] font-medium text-foreground"
+                htmlFor="onboarding-primary-language"
+                className="flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground"
               >
-                <Globe className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                <span>Language Pack</span>
+                <Globe className="size-4 text-[var(--brand)]" aria-hidden="true" />
+                <span>Primary Language</span>
               </label>
-              <span className="font-mono text-[10.5px] text-[var(--ink-tertiary)] tabular-nums">
-                Includes Silero VAD + TinyPar
-              </span>
-            </div>
 
-            <Select
-              value={effectivePackId}
-              onValueChange={handlePackChange}
-              disabled={isDownloading}
-            >
-              <SelectTrigger
-                id="onboarding-pack-select"
-                size="sm"
-                className="h-9 w-full border-[var(--border-strong)] bg-background px-3 text-[12.5px] text-foreground"
+              <Select
+                value={primaryLang}
+                onValueChange={handlePrimaryChange}
+                disabled={isDownloading}
               >
-                <SelectValue placeholder="Choose language pack" />
-              </SelectTrigger>
-              <SelectContent position="popper" className="max-h-60">
-                <SelectGroup>
-                  <SelectLabel className="font-mono text-[10px] tracking-wider uppercase">
-                    Featured Packs
-                  </SelectLabel>
-                  {featuredPacks.map((pack) => {
-                    const packBytes =
-                      pack.id === DEFAULT_ASR_PACK_ID && !status.coreReady
-                        ? totalBundleBytes
-                        : pack.gzipBytes
-                    return (
-                      <SelectItem key={pack.id} value={pack.id} className="text-[12.5px]">
-                        <span className="inline-flex items-center gap-2">
-                          <span>{formatPackCompactLabel(pack)}</span>
-                          <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                            · {formatBytes(packBytes)}
-                            {installedSet.has(pack.id) ? ' · Installed' : ''}
-                          </span>
-                        </span>
-                      </SelectItem>
-                    )
-                  })}
-                </SelectGroup>
-
-                {otherPacks.length > 0 && (
+                <SelectTrigger
+                  id="onboarding-primary-language"
+                  data-testid="onboarding-primary-language"
+                  className="h-10 w-full rounded-lg border-[var(--border-strong)] bg-background px-3.5 text-[14px] font-medium text-foreground"
+                >
+                  <SelectValue placeholder="Choose primary language" />
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-64">
                   <SelectGroup>
-                    <SelectLabel className="font-mono text-[10px] tracking-wider uppercase">
-                      All Catalog Packs ({otherPacks.length})
+                    <SelectLabel className="text-[11.5px] font-semibold text-muted-foreground">
+                      Popular
                     </SelectLabel>
-                    {otherPacks.map((pack) => (
-                      <SelectItem key={pack.id} value={pack.id} className="text-[12.5px]">
-                        <span className="inline-flex items-center gap-2">
-                          <span>{pack.label}</span>
-                          <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                            · {formatBytes(pack.gzipBytes)}
-                            {installedSet.has(pack.id) ? ' · Installed' : ''}
-                          </span>
-                        </span>
+                    {featuredLanguages.map((lang) => (
+                      <SelectItem
+                        key={lang.code}
+                        value={lang.code}
+                        className="text-[14px] font-medium"
+                      >
+                        {lang.name}
                       </SelectItem>
                     ))}
                   </SelectGroup>
-                )}
-              </SelectContent>
-            </Select>
+                  {otherLanguages.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel className="text-[11.5px] font-semibold text-muted-foreground">
+                        All Languages
+                      </SelectLabel>
+                      {otherLanguages.map((lang) => (
+                        <SelectItem
+                          key={lang.code}
+                          value={lang.code}
+                          className="text-[14px] font-medium"
+                        >
+                          {lang.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
 
-            {selectedPack && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span className="truncate">{selectedPack.description}</span>
-                <span className="shrink-0 font-mono text-[10.5px] uppercase">
-                  {selectedPack.languages.slice(0, 5).join(' · ')}
-                </span>
-              </div>
-            )}
+            {/* Secondary Language */}
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="onboarding-secondary-language"
+                className="flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground"
+              >
+                <Languages className="size-4 text-muted-foreground" aria-hidden="true" />
+                <span>Secondary (Optional)</span>
+              </label>
+
+              <Select
+                value={secondaryLang ?? SECONDARY_NONE_VALUE}
+                onValueChange={handleSecondaryChange}
+                disabled={isDownloading}
+              >
+                <SelectTrigger
+                  id="onboarding-secondary-language"
+                  data-testid="onboarding-secondary-language"
+                  className="h-10 w-full rounded-lg border-[var(--border-strong)] bg-background px-3.5 text-[14px] font-medium text-foreground"
+                >
+                  <SelectValue placeholder="None (English only)" />
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-64">
+                  <SelectItem
+                    value={SECONDARY_NONE_VALUE}
+                    className="text-[14px] font-medium text-muted-foreground"
+                  >
+                    None — single language
+                  </SelectItem>
+                  <SelectGroup>
+                    <SelectLabel className="text-[11.5px] font-semibold text-muted-foreground">
+                      Popular
+                    </SelectLabel>
+                    {featuredLanguages
+                      .filter((lang) => lang.code !== primaryLang)
+                      .map((lang) => (
+                        <SelectItem
+                          key={lang.code}
+                          value={lang.code}
+                          className="text-[14px] font-medium"
+                        >
+                          {lang.name}
+                        </SelectItem>
+                      ))}
+                  </SelectGroup>
+                  {otherLanguages.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel className="text-[11.5px] font-semibold text-muted-foreground">
+                        All Languages
+                      </SelectLabel>
+                      {otherLanguages
+                        .filter((lang) => lang.code !== primaryLang)
+                        .map((lang) => (
+                          <SelectItem
+                            key={lang.code}
+                            value={lang.code}
+                            className="text-[14px] font-medium"
+                          >
+                            {lang.name}
+                          </SelectItem>
+                        ))}
+                    </SelectGroup>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="px-5 pb-4">
+            <div className="flex items-center gap-2 rounded-xl bg-[var(--badge-neutral-bg)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--badge-neutral-fg)]">
+              <Sparkles className="size-4 shrink-0 text-[var(--brand)]" aria-hidden="true" />
+              <span>
+                {secondaryName
+                  ? `Automatic switching between ${primaryName} and ${secondaryName} is included.`
+                  : 'You can add any other language later and PitchFlow will switch automatically.'}
+              </span>
+            </div>
           </div>
 
           <Separator className="bg-border" />
 
-          {/* Engine Download / Telemetry / Readiness Region */}
-          <div className="px-4 py-4" aria-live="polite">
+          {/* Download Action / Progress / Ready State */}
+          <div className="px-5 py-5" aria-live="polite">
             {isDownloading ? (
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[12.5px] font-medium text-foreground">
-                    Installing {selectedPack ? formatPackCompactLabel(selectedPack) : 'TinyASR'}
+                  <span className="text-[14px] font-semibold text-foreground">
+                    Setting up {languageSummaryLabel}
+                    {queueProgress && queueProgress.total > 1
+                      ? ` (${queueProgress.index} of ${queueProgress.total})`
+                      : ''}
                   </span>
-                  <span className="font-mono text-[12px] font-medium text-[var(--brand)] tabular-nums">
-                    {progressPercent}%
+                  <span className="text-[14px] font-semibold text-[var(--brand)] tabular-nums">
+                    {overallPercent}%
                   </span>
                 </div>
 
                 <Progress
-                  value={progressPercent}
-                  className="h-2 bg-[var(--brand-soft)] [&>[data-slot=progress-indicator]]:bg-[var(--brand)]"
+                  value={overallPercent}
+                  className="h-2.5 bg-[var(--badge-neutral-bg)] [&>[data-slot=progress-indicator]]:bg-[var(--brand)]"
                 />
 
                 <div className="flex items-center justify-between gap-3">
-                  <p className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {formatBytes(progressDownloadedBytes)} / {formatBytes(progressTotalBytes)}
+                  <p className="truncate text-[13px] font-medium text-muted-foreground tabular-nums">
+                    {formatPhaseStatus(progressPhase)}
                     {speedText ? ` · ${speedText}` : ''}
-                    {` · ${formatPhaseStatus(progressPhase)}`}
                   </p>
 
                   <Button
@@ -413,103 +465,79 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
                     variant="outline"
                     disabled={isCancelling}
                     onClick={() => void handleCancelDownload()}
-                    className="h-6.5 shrink-0 gap-1 border-border px-2 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    className="h-8 shrink-0 gap-1.5 border-border px-3 text-[12.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
                   >
-                    <X className="size-3" aria-hidden="true" />
+                    <X className="size-3.5" aria-hidden="true" />
                     <span>{isCancelling ? 'Cancelling…' : 'Cancel'}</span>
                   </Button>
                 </div>
               </div>
-            ) : status.ready && isSelectedPackInstalled ? (
-              <div className="flex flex-col gap-1.5 rounded-lg border border-[var(--success)]/30 bg-[var(--success)]/8 px-3.5 py-3">
-                <div className="flex items-center gap-2 text-[var(--success)]">
-                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-                  <span className="text-[12px] font-semibold tracking-wide">
-                    TinyASR Ready on Apple Silicon · SHA-256 Verified · 100% Offline
-                  </span>
+            ) : allSelectedInstalled ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--success-solid)] px-4 py-3.5 text-white">
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-[14px] font-semibold">
+                      {languageSummaryLabel} installed &amp; ready
+                    </p>
+                    <p className="text-[12.5px] text-white/90">
+                      Runs completely offline on your Mac with automatic language switching.
+                    </p>
+                  </div>
                 </div>
-                <p className="pl-6 font-mono text-[11px] text-muted-foreground tabular-nums">
-                  Active pack: {installedPackLabel} · {formatBytes(status.totalDiskBytes || totalBundleBytes)} on disk
-                </p>
               </div>
             ) : (
               <div className="flex flex-col gap-3">
-                {status.ready && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--success)]/30 bg-[var(--success)]/8 px-3 py-2">
-                    <span className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-[var(--success)]">
-                      <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span>TinyASR Ready on Apple Silicon · SHA-256 Verified · 100% Offline</span>
-                    </span>
-                  </div>
-                )}
-
                 {errorBannerText && (
-                  <div className="flex items-start gap-2 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/8 px-3 py-2 text-[11.5px] text-[var(--danger)]">
-                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  <div className="flex items-start gap-2.5 rounded-xl border-l-4 border-l-[var(--danger-solid)] bg-[#FEF2F2] px-4 py-3 text-[13.5px] font-medium text-[#991B1B] dark:bg-[#291717] dark:text-[#FCA5A5]">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span>{errorBannerText}</span>
                   </div>
                 )}
 
-                <div className="flex flex-col items-center gap-2">
-                  <Button
-                    type="button"
-                    size="default"
-                    onClick={() => void handleStartDownload()}
-                    className="h-10 w-full gap-2 rounded-lg bg-[var(--brand)] text-[13px] font-medium text-[var(--brand-foreground)] shadow-[0_1px_2px_rgba(22,21,19,0.16)] hover:bg-[var(--brand-hover)]"
-                  >
-                    <Download className="size-4" aria-hidden="true" />
-                    <span>
-                      {errorBannerText
-                        ? 'Retry TinyASR Download'
-                        : status.ready
-                          ? `Download ${selectedPack ? formatPackCompactLabel(selectedPack) : 'Language Pack'}`
-                          : 'Download TinyASR Engine'}
-                    </span>
-                  </Button>
+                <Button
+                  type="button"
+                  size="default"
+                  onClick={() => void handleStartDownload()}
+                  className="h-11 w-full gap-2 rounded-xl bg-gradient-to-b from-[#F04E23] to-[#D93810] text-[14.5px] font-semibold text-white shadow-sm hover:from-[#FA592E] hover:to-[#E23E14]"
+                >
+                  <Download className="size-4" aria-hidden="true" />
+                  <span>
+                    {errorBannerText
+                      ? 'Retry Download'
+                      : `Download ${languageSummaryLabel} (~${formatBytes(estimatedBytes || FALLBACK_SINGLE_BYTES)})`}
+                  </span>
+                </Button>
 
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] text-[var(--ink-tertiary)] tabular-nums">
-                    <ShieldCheck className="size-3 text-[var(--brand)]" aria-hidden="true" />
-                    <span>
-                      ~{formatBytes(estimatedBytes || totalBundleBytes)} · One-time offline setup ·
-                      SHA-256 verified
-                    </span>
-                  </div>
-                </div>
+                <p className="text-center text-[13px] font-medium text-muted-foreground">
+                  One-time download · Works 100% offline afterward
+                </p>
               </div>
             )}
           </div>
         </Card>
-
-        <div className="mt-3 flex items-center justify-center">
-          <Badge
-            variant="outline"
-            className="border-transparent bg-transparent px-1 font-mono text-[10.5px] font-normal text-[var(--ink-tertiary)]"
-          >
-            Source: huggingface.co/TelegramMessenger/TinyASR (Apache-2.0)
-          </Badge>
-        </div>
       </div>
 
       {/* Footer bar */}
-      <footer className="mx-auto flex w-full max-w-[520px] items-center justify-between border-t border-border pt-4">
+      <footer className="mx-auto flex w-full max-w-[580px] items-center justify-between border-t border-border pt-5">
         <Button
           type="button"
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1.5 px-2.5 text-[12.5px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+          className="h-9 gap-1.5 px-3 text-[13.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          <ArrowLeft className="size-4" aria-hidden="true" />
           <span>Back</span>
         </Button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           {!status.ready && (
             <button
               type="button"
               data-testid="onboarding-models-skip"
               onClick={onNext}
-              className="cursor-pointer text-[12px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+              className="cursor-pointer text-[13.5px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
             >
               Skip for now
             </button>
@@ -521,11 +549,11 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
             data-testid="onboarding-models-next"
             disabled={!status.ready || isDownloading}
             onClick={onNext}
-            className="group h-8.5 gap-1.5 rounded-md bg-[var(--brand)] px-4 text-[12.5px] font-medium text-[var(--brand-foreground)] hover:bg-[var(--brand-hover)] disabled:opacity-45"
+            className="group h-10 gap-2 rounded-lg bg-gradient-to-b from-[#F04E23] to-[#D93810] px-5 text-[14px] font-semibold text-white hover:from-[#FA592E] hover:to-[#E23E14] disabled:opacity-45"
           >
             <span>Continue</span>
             <ArrowRight
-              className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+              className="size-4 transition-transform duration-150 group-hover:translate-x-0.5"
               aria-hidden="true"
             />
           </Button>

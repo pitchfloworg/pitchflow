@@ -608,6 +608,7 @@ export const createModelManager = (options: ModelManagerOptions): ModelManager =
         if (getModelPath(coreId) !== null) continue
         const coreEntry = catalogById.get(coreId)
         if (!coreEntry) {
+          if (coreId === TINYLID_ID) continue
           return Promise.reject(new Error(`Required core model missing from catalog: ${coreId}`))
         }
         queue.push(coreEntry)

@@ -420,6 +420,26 @@ const bootstrap = (): void => {
             err instanceof Error ? err.message : String(err)
           )
         })
+
+      // Silently ensure TinyLID is installed for existing users so automatic language switching
+      // works without any manual download step.
+      if (!snap.hasTinyLid) {
+        void modelManager
+          .downloadModelFile('tinylid')
+          .then(() => {
+            if (isShuttingDown) return
+            if (asr.isRunning()) {
+              asr.reloadModels(modelsDir, packFile)
+            }
+            windows.broadcastInvalidation(['models', 'engine'])
+          })
+          .catch((err) => {
+            console.warn(
+              '[main] Background TinyLID sync skipped:',
+              err instanceof Error ? err.message : String(err)
+            )
+          })
+      }
     })
   })
 }

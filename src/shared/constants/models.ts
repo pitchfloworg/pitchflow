@@ -43,7 +43,7 @@ export const CORE_AUX_MODELS: readonly ModelCatalogEntry[] = [
     languages: [],
     gzipBytes: 3877996,
     sha256: '40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876',
-    required: false
+    required: true
   }
 ]
 
@@ -535,9 +535,169 @@ export const findPackForLanguage = (
   return pickPreferredPack(matchingPacks)
 }
 
-export const getRequiredCoreIds = (): readonly string[] => [SILERO_VAD_ID, TINYPAR_ID]
+export const getRequiredCoreIds = (): readonly string[] => [
+  SILERO_VAD_ID,
+  TINYPAR_ID,
+  TINYLID_ID
+]
 
 export const getDownloadUrl = (
   entry: ModelCatalogEntry,
   baseUrl = TINYASR_HF_BASE_URL
 ): string => `${baseUrl.replace(/\/$/, '')}/${entry.gzFile}`
+
+export interface SupportedLanguageOption {
+  code: string
+  name: string
+  featured?: boolean
+}
+
+const LANGUAGE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  en: 'English',
+  hi: 'Hindi',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  ja: 'Japanese',
+  ko: 'Korean',
+  zh: 'Mandarin Chinese',
+  ar: 'Arabic',
+  pt: 'Portuguese',
+  it: 'Italian',
+  ru: 'Russian',
+  uk: 'Ukrainian',
+  mr: 'Marathi',
+  ur: 'Urdu',
+  ta: 'Tamil',
+  te: 'Telugu',
+  kn: 'Kannada',
+  ml: 'Malayalam',
+  gu: 'Gujarati',
+  bn: 'Bengali',
+  pa: 'Punjabi',
+  si: 'Sinhala',
+  or: 'Odia',
+  as: 'Assamese',
+  yue: 'Cantonese',
+  nl: 'Dutch',
+  sv: 'Swedish',
+  no: 'Norwegian',
+  da: 'Danish',
+  is: 'Icelandic',
+  af: 'Afrikaans',
+  pl: 'Polish',
+  cs: 'Czech',
+  sk: 'Slovak',
+  tr: 'Turkish',
+  az: 'Azerbaijani',
+  id: 'Indonesian',
+  ms: 'Malay',
+  vi: 'Vietnamese',
+  bg: 'Bulgarian',
+  sr: 'Serbian',
+  hr: 'Croatian',
+  bs: 'Bosnian',
+  sl: 'Slovenian',
+  mk: 'Macedonian',
+  hu: 'Hungarian',
+  fi: 'Finnish',
+  et: 'Estonian',
+  ro: 'Romanian',
+  sq: 'Albanian',
+  el: 'Greek',
+  he: 'Hebrew',
+  fa: 'Persian (Farsi)',
+  km: 'Khmer',
+  th: 'Thai',
+  lo: 'Lao',
+  am: 'Amharic',
+  be: 'Belarusian',
+  ka: 'Georgian',
+  hy: 'Armenian',
+  kk: 'Kazakh',
+  ky: 'Kyrgyz',
+  ku: 'Kurdish',
+  lt: 'Lithuanian',
+  lv: 'Latvian',
+  mn: 'Mongolian',
+  my: 'Burmese',
+  tg: 'Tajik',
+  tk: 'Turkmen',
+  tt: 'Tatar',
+  ba: 'Bashkir',
+  uz: 'Uzbek'
+}
+
+const FEATURED_LANGUAGE_CODES: readonly string[] = [
+  'en',
+  'hi',
+  'es',
+  'fr',
+  'de',
+  'pt',
+  'it',
+  'ja',
+  'ko',
+  'zh',
+  'ar',
+  'ru'
+]
+
+export const getLanguageName = (code: string): string => {
+  const normalized = normalizeLangCode(code)
+  if (!normalized) return code
+  return (
+    LANGUAGE_DISPLAY_NAMES[normalized.exact] ??
+    LANGUAGE_DISPLAY_NAMES[normalized.base] ??
+    code.toUpperCase()
+  )
+}
+
+export const SUPPORTED_LANGUAGES: readonly SupportedLanguageOption[] = (() => {
+  const seen = new Set<string>()
+  const featured: SupportedLanguageOption[] = []
+  const others: SupportedLanguageOption[] = []
+
+  for (const code of FEATURED_LANGUAGE_CODES) {
+    if (findPackForLanguage(code)) {
+      seen.add(code)
+      featured.push({ code, name: getLanguageName(code), featured: true })
+    }
+  }
+
+  for (const pack of ASR_LANGUAGE_PACKS) {
+    for (const rawCode of pack.languages) {
+      const normalized = normalizeLangCode(rawCode)
+      if (!normalized) continue
+      const base = normalized.base
+      if (seen.has(base)) continue
+      seen.add(base)
+      others.push({ code: base, name: getLanguageName(base) })
+    }
+  }
+
+  others.sort((a, b) => a.name.localeCompare(b.name))
+  return [...featured, ...others]
+})()
+
+export const getPacksForLanguages = (
+  primaryLang: string,
+  secondaryLang: string | null | undefined,
+  installedIds?: readonly string[]
+): ModelCatalogEntry[] => {
+  const packs: ModelCatalogEntry[] = []
+  const seenPackIds = new Set<string>()
+
+  const addForLang = (lang: string | null | undefined): void => {
+    if (!lang) return
+    const pack = findPackForLanguage(lang, installedIds)
+    if (pack && !seenPackIds.has(pack.id)) {
+      seenPackIds.add(pack.id)
+      packs.push(pack)
+    }
+  }
+
+  addForLang(primaryLang)
+  addForLang(secondaryLang)
+  return packs
+}

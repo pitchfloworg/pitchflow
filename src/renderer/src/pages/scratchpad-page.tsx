@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { Check, Copy, RotateCcw, Sparkles, Zap } from 'lucide-react'
+import { Check, Copy, RotateCcw } from 'lucide-react'
 import { KeycapBadge } from '@/components/brand/keycap-badge'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { copyHistoryText } from '@/fetchers/history'
-import { useDictionary } from '@/hooks/use-dictionary'
 import { useSettings } from '@/hooks/use-settings'
-import { useStats } from '@/hooks/use-stats'
 import { cn } from '@/libs/cn'
-import { formatLatency, formatWpm, hotkeyDisplayLabel } from '@/libs/formatters'
+import { hotkeyDisplayLabel } from '@/libs/formatters'
 
 function countWords(text: string): number {
   const trimmed = text.trim()
@@ -20,9 +17,7 @@ function countWords(text: string): number {
 }
 
 export function ScratchpadPage(): JSX.Element {
-  const { stats } = useStats()
   const { settings } = useSettings()
-  const { entries: dictionary } = useDictionary()
 
   const [text, setText] = useState('')
   const [copied, setCopied] = useState(false)
@@ -61,103 +56,66 @@ export function ScratchpadPage(): JSX.Element {
   return (
     <div
       data-testid="scratchpad-page"
-      className="mx-auto flex h-full min-h-0 w-full max-w-[760px] flex-col gap-3"
+      className="mx-auto flex h-full min-h-0 w-full max-w-[840px] flex-col gap-4 pb-12"
     >
-      {/* Subtle Editorial Prompt Line */}
-      <div className="flex shrink-0 items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="font-sans text-[21px] leading-none font-semibold tracking-wide text-foreground">
-            Editorial Scratchpad
-          </h2>
-          <span className="hidden text-[12px] tracking-wide text-muted-foreground sm:inline">
-            — distraction-free local dictation pad
-          </span>
+      {/* Header */}
+      <header className="flex shrink-0 flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-sans text-[26px] leading-[1.15] font-bold tracking-tight text-foreground">
+            Scratchpad
+          </h1>
+          <p className="mt-1 text-[14px] font-medium text-muted-foreground">
+            A quiet space to test your voice or draft notes locally.
+          </p>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[11.5px] tracking-wide text-muted-foreground">
+        <div className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
           <span>Hold or 2×</span>
           <KeycapBadge label={hotkeyLabel} size="sm" />
           <span>to dictate</span>
         </div>
-      </div>
+      </header>
 
-      {/* Warm-Paper Full-Height Editorial Textarea */}
+      {/* Full-Height Textarea */}
       <div className="flex min-h-0 flex-1 flex-col">
         <Textarea
           ref={textareaRef}
           value={text}
           onChange={(event) => setText(event.target.value)}
           data-testid="scratchpad-textarea"
-          placeholder={`Hold [${hotkeyLabel}] or double-tap [${hotkeyLabel}] for hands-free dictation right here…`}
+          placeholder={`Click here and hold ${hotkeyLabel} (or double-tap for hands-free) to start dictating…`}
           aria-label="Dictation scratchpad"
-          className="h-full min-h-[260px] flex-1 resize-none rounded-xl border-border bg-card px-5 py-4 text-[14.5px] leading-[1.7] tracking-wide text-foreground shadow-none [field-sizing:fixed] placeholder:text-muted-foreground/65 focus-visible:border-[var(--brand)]/65 focus-visible:ring-[var(--brand)]/15"
+          className="h-full min-h-[280px] flex-1 resize-none rounded-2xl border-border bg-card px-6 py-5 text-[15.5px] leading-[1.7] text-foreground shadow-none [field-sizing:fixed] placeholder:text-muted-foreground/75 focus-visible:border-[var(--brand)] focus-visible:ring-[var(--brand)]/20"
         />
       </div>
 
-      {/* Pinned Hairline Footer Telemetry Strip */}
+      {/* Clean Footer Bar */}
       <footer
         data-testid="scratchpad-telemetry-footer"
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2 font-mono text-[11px] tabular-nums"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3"
       >
-        <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground">
-          <span data-testid="scratchpad-counts" className="text-foreground">
-            {wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'} ·{' '}
-            {charCount.toLocaleString()} {charCount === 1 ? 'char' : 'chars'}
-          </span>
+        <span
+          data-testid="scratchpad-counts"
+          className="text-[13.5px] font-medium text-muted-foreground tabular-nums"
+        >
+          <strong className="font-semibold text-foreground">{wordCount.toLocaleString()}</strong>{' '}
+          {wordCount === 1 ? 'word' : 'words'} ·{' '}
+          <strong className="font-semibold text-foreground">{charCount.toLocaleString()}</strong>{' '}
+          {charCount === 1 ? 'character' : 'characters'}
+        </span>
 
-          <Separator orientation="vertical" className="h-3.5" />
-
-          <span className="inline-flex items-center gap-1">
-            <Zap aria-hidden="true" className="size-3 text-[var(--brand)]" />
-            <span>Last Latency</span>
-            <strong
-              data-testid="scratchpad-last-latency"
-              className="font-medium text-foreground"
-            >
-              {formatLatency(stats.lastInferenceMs)}
-            </strong>
-          </span>
-
-          <Separator orientation="vertical" className="h-3.5" />
-
-          <span className="inline-flex items-center gap-1">
-            <span>Last WPM</span>
-            <strong data-testid="scratchpad-last-wpm" className="font-medium text-foreground">
-              {formatWpm(stats.lastWpm)}
-            </strong>
-          </span>
-
-          <Separator orientation="vertical" className="h-3.5" />
-
-          <span className="inline-flex items-center gap-1.5">
-            <Sparkles aria-hidden="true" className="size-3 text-[var(--brand)]" />
-            <span>Active BPE Terms</span>
-            <strong data-testid="scratchpad-bpe-terms" className="font-medium text-foreground">
-              {dictionary.length} custom
-            </strong>
-            {stats.lastBpeTermsCount > 0 && (
-              <span
-                data-testid="scratchpad-last-bpe-count"
-                className="rounded bg-[var(--brand-soft)] px-1.5 py-px text-[10px] font-medium text-[var(--brand)]"
-              >
-                BPE +{stats.lastBpeTermsCount}
-              </span>
-            )}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 font-sans">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="sm"
             data-testid="scratchpad-copy-all"
             disabled={text.length === 0}
             onClick={() => {
               void handleCopyAll()
             }}
             className={cn(
-              'h-6 px-2 text-[11.5px] font-medium',
+              'h-8 gap-1.5 rounded-lg px-3 text-[13px] font-semibold',
               copied
                 ? 'text-[var(--success)] hover:text-[var(--success)]'
                 : 'text-foreground'
@@ -165,12 +123,12 @@ export function ScratchpadPage(): JSX.Element {
           >
             {copied ? (
               <>
-                <Check aria-hidden="true" className="size-3" />
-                Copied ✓
+                <Check aria-hidden="true" className="size-3.5" />
+                Copied
               </>
             ) : (
               <>
-                <Copy aria-hidden="true" className="size-3" />
+                <Copy aria-hidden="true" className="size-3.5" />
                 Copy All
               </>
             )}
@@ -179,13 +137,13 @@ export function ScratchpadPage(): JSX.Element {
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="sm"
             data-testid="scratchpad-clear"
             disabled={text.length === 0}
             onClick={handleClear}
-            className="h-6 px-2 text-[11.5px] font-medium text-muted-foreground hover:text-foreground"
+            className="h-8 gap-1.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground"
           >
-            <RotateCcw aria-hidden="true" className="size-3" />
+            <RotateCcw aria-hidden="true" className="size-3.5" />
             Clear
           </Button>
         </div>

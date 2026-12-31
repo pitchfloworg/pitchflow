@@ -47,27 +47,27 @@ export function DashboardShell({
       <SidebarNav activeView={activeView} onSelectView={onSelectView} />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Top 38px macOS hiddenInset draggable header strip */}
+        {/* Top 44px macOS hiddenInset draggable header strip */}
         <header
           style={DRAG_HEADER_STYLE}
-          className="flex h-[38px] shrink-0 items-center justify-between border-b border-border/80 bg-background px-6 select-none"
+          className="flex h-[44px] shrink-0 items-center justify-between border-b border-border bg-background px-8 select-none"
         >
           <div className="flex items-center gap-2">
-            <h1 className="text-[13px] font-semibold tracking-wide text-foreground">
+            <h1 className="text-[14.5px] font-semibold tracking-wide text-foreground">
               {currentTitle}
             </h1>
           </div>
 
           <span
             data-testid="offline-status-chip"
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--badge-neutral-bg)] px-3 py-1 text-[12px] font-medium text-[var(--badge-neutral-fg)]"
           >
-            <ShieldCheck aria-hidden="true" className="size-3 text-[var(--success)]" />
-            100% Offline
+            <ShieldCheck aria-hidden="true" className="size-3.5 text-[var(--success)]" />
+            100% Private &amp; Offline
           </span>
         </header>
 
-        <main ref={mainRef} className="flex-1 overflow-y-auto px-6 pt-3 pb-6">
+        <main ref={mainRef} className="flex-1 overflow-y-auto px-8 py-6">
           {children}
         </main>
       </div>

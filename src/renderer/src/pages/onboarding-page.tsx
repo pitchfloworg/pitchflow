@@ -22,7 +22,7 @@ interface OnboardingStepMeta {
 const ONBOARDING_STEPS: readonly OnboardingStepMeta[] = [
   { id: 'welcome', label: 'Welcome' },
   { id: 'permissions', label: 'Permissions' },
-  { id: 'models', label: 'TinyASR Engine' },
+  { id: 'models', label: 'Languages' },
   { id: 'mic-hotkey', label: 'Mic & Hotkey' },
   { id: 'sandbox', label: 'Try It' }
 ]
@@ -59,33 +59,33 @@ export function OnboardingPage({ onComplete }: OnboardingPageProps): JSX.Element
       data-onboarding-step={currentStep.id}
       className="flex min-h-screen w-full flex-col bg-background text-foreground select-none"
     >
-      {/* macOS hiddenInset 38px Draggable Title Bar */}
+      {/* macOS hiddenInset 44px Draggable Title Bar */}
       <div
         style={DRAG_BAR_STYLE}
-        className="flex h-[38px] shrink-0 items-center justify-between border-b border-border/60 px-4 pl-[78px]"
+        className="flex h-[44px] shrink-0 items-center justify-between border-b border-border px-6 pl-[82px]"
       >
-        <div className="flex items-center gap-2">
-          <PitchFlowMark size={15} />
-          <span className="text-[13.5px] tracking-wide text-foreground">
+        <div className="flex items-center gap-2.5">
+          <PitchFlowMark size={17} />
+          <span className="text-[15px] tracking-wide text-foreground">
             <span className="font-semibold">Pitch</span>
-            <span className="font-normal text-[var(--brand)]">Flow</span>
+            <span className="font-semibold text-[var(--brand)]">Flow</span>
           </span>
         </div>
 
         <span
           data-testid="onboarding-step-counter"
-          className="font-mono text-[11px] tabular-nums text-muted-foreground"
+          className="text-[13px] font-medium tabular-nums text-muted-foreground"
         >
           Step {stepIndex + 1} of {ONBOARDING_STEPS.length}
         </span>
       </div>
 
-      {/* Top 2px Segmented Signal Vermilion Progress Bar */}
-      <div className="mx-auto w-full max-w-[620px] px-6 pt-3">
+      {/* Top Segmented Progress Bar */}
+      <div className="mx-auto w-full max-w-[660px] px-6 pt-5">
         <nav
           aria-label="Onboarding progress"
           style={NO_DRAG_STYLE}
-          className="grid grid-cols-5 gap-1.5"
+          className="grid grid-cols-5 gap-2"
         >
           {ONBOARDING_STEPS.map((step, idx) => {
             const isCompletedOrCurrent = idx <= stepIndex
@@ -110,11 +110,11 @@ export function OnboardingPage({ onComplete }: OnboardingPageProps): JSX.Element
               >
                 <span
                   className={cn(
-                    'block h-[2px] w-full rounded-full transition-colors duration-200',
+                    'block h-[3px] w-full rounded-full transition-colors duration-200',
                     isCompletedOrCurrent
                       ? 'bg-[var(--brand)]'
                       : isReachable
-                        ? 'bg-[var(--brand)]/35 group-hover:bg-[var(--brand)]/65'
+                        ? 'bg-[var(--border-strong)] group-hover:bg-[var(--brand)]'
                         : 'bg-border'
                   )}
                 />
@@ -124,8 +124,8 @@ export function OnboardingPage({ onComplete }: OnboardingPageProps): JSX.Element
         </nav>
       </div>
 
-      {/* Centered 620px-Max Studio Onboarding Shell */}
-      <main className="mx-auto flex w-full max-w-[620px] flex-1 flex-col overflow-y-auto">
+      {/* Centered Spacious Onboarding Shell */}
+      <main className="mx-auto flex w-full max-w-[660px] flex-1 flex-col overflow-y-auto">
         <div key={currentStep.id} className="flex flex-1 flex-col transition-opacity duration-200">
           {currentStep.id === 'welcome' && <StepWelcome onNext={() => goToStep(1)} />}
           {currentStep.id === 'permissions' && (

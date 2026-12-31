@@ -277,9 +277,15 @@ export function createTinyAsrWorkerController(
       if (lidResult) {
         detectedProbability = lidResult.probability
         if (lidResult.probability >= AUTO_DETECT_MIN_PROBABILITY) {
-          const mappedPack = session.installedPacksByLang[lidResult.language]
+          const rawLang = lidResult.language.trim()
+          const lowerLang = rawLang.toLowerCase()
+          const baseLang = lowerLang.split('-')[0] ?? lowerLang
+          const mappedPack =
+            session.installedPacksByLang[rawLang] ??
+            session.installedPacksByLang[lowerLang] ??
+            session.installedPacksByLang[baseLang]
           if (typeof mappedPack === 'string' && mappedPack.length > 0) {
-            chosenLanguage = lidResult.language
+            chosenLanguage = baseLang
             chosenPackFile = mappedPack
           }
         }

@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ArrowLeft, ArrowRight, ExternalLink, Keyboard, Mic } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { ArrowLeft, ArrowRight, Check, ExternalLink, Keyboard, Mic } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -46,72 +45,63 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
 
   return (
     <section
-      aria-label="macOS Permissions"
-      className="flex h-full w-full flex-col justify-between px-6 py-5"
+      aria-label="Mac Permissions"
+      className="flex h-full w-full flex-col justify-between px-6 py-6"
     >
-      <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-center">
-        <div className="mb-5">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-medium tracking-[0.14em] text-[var(--ink-tertiary)] uppercase">
-              Step 02 · macOS Access
+      <div className="mx-auto flex w-full max-w-[580px] flex-1 flex-col justify-center">
+        <div className="mb-6">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold tracking-wide text-[var(--brand)] uppercase">
+              Step 2 · Permissions
             </span>
-            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-              {Number(micGranted) + Number(accessibilityGranted)}/2 granted
+            <span className="rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)] tabular-nums">
+              {Number(micGranted) + Number(accessibilityGranted)} of 2 granted
             </span>
           </div>
 
-          <h2 className="font-sans text-[26px] leading-[1.15] font-semibold tracking-wide text-foreground">
-            Grant local Mac permissions.
+          <h2 className="font-sans text-[28px] leading-[1.15] font-semibold tracking-wide text-foreground">
+            Allow Mac permissions.
           </h2>
-          <p className="mt-1.5 text-[13px] leading-[1.55] tracking-wide text-muted-foreground">
-            Audio and keystrokes never leave this Mac. PitchFlow only listens while you hold or
-            double-tap your hotkey.
+          <p className="mt-2 text-[14.5px] leading-[1.55] font-medium text-muted-foreground">
+            Everything stays on your Mac. PitchFlow only listens when you press your dictation key.
           </p>
         </div>
 
-        <Card className="gap-0 overflow-hidden rounded-xl border border-border bg-card py-0 shadow-none">
+        <Card className="gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 shadow-none">
           {/* Row 1: Microphone */}
-          <div className="flex items-center justify-between gap-4 px-4 py-4">
-            <div className="flex min-w-0 items-start gap-3">
+          <div className="flex items-center justify-between gap-5 px-5 py-5">
+            <div className="flex min-w-0 items-start gap-3.5">
               <div
                 className={cn(
-                  'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors',
+                  'mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors',
                   micGranted
-                    ? 'border-[var(--success)]/30 bg-[var(--success)]/10 text-[var(--success)]'
-                    : 'border-border bg-muted text-foreground'
+                    ? 'bg-[var(--success-solid)] text-white'
+                    : 'bg-[var(--badge-neutral-bg)] text-[var(--badge-neutral-fg)]'
                 )}
               >
-                <Mic className="size-4" aria-hidden="true" />
+                <Mic className="size-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-[13.5px] font-semibold tracking-wide text-foreground">
-                    Microphone
-                  </h3>
+                  <h3 className="text-[15px] font-semibold text-foreground">Microphone</h3>
                   {micDenied && (
-                    <span className="font-mono text-[10px] text-[var(--warning)]">
-                      Blocked in System Settings
+                    <span className="rounded-full bg-[var(--warning-solid)] px-2 py-0.5 text-[11.5px] font-semibold text-white">
+                      Blocked
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 text-[12px] leading-[1.45] text-muted-foreground">
-                  On-demand local audio capture. Off whenever you aren&apos;t dictating.
+                <p className="mt-1 text-[13.5px] leading-[1.5] font-medium text-muted-foreground">
+                  Lets PitchFlow hear your voice while you dictate. Always off when idle.
                 </p>
               </div>
             </div>
 
             <div className="shrink-0">
               {micGranted ? (
-                <Badge
-                  variant="outline"
-                  className="h-7 gap-1.5 rounded-full border-[var(--success)]/35 bg-[var(--success)]/10 px-2.5 font-mono text-[11px] font-medium text-[var(--success)]"
-                >
-                  <span
-                    className="size-1.5 rounded-full bg-[var(--success)]"
-                    aria-hidden="true"
-                  />
-                  <span>Granted ✓</span>
-                </Badge>
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--success-solid)] px-3.5 text-[13px] font-semibold text-white">
+                  <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
+                  Granted
+                </span>
               ) : (
                 <Button
                   type="button"
@@ -119,9 +109,9 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
                   variant="outline"
                   disabled={isRequestingMic}
                   onClick={() => void handleRequestMicrophone()}
-                  className="h-8 rounded-md border-[var(--border-strong)] bg-card px-3 text-[12px] font-medium text-foreground hover:bg-secondary"
+                  className="h-9 rounded-lg border-[var(--border-strong)] bg-background px-4 text-[13.5px] font-semibold text-foreground hover:bg-secondary"
                 >
-                  {isRequestingMic ? 'Requesting…' : 'Allow Microphone'}
+                  {isRequestingMic ? 'Requesting…' : 'Allow Mic'}
                 </Button>
               )}
             </div>
@@ -130,53 +120,33 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
           <Separator className="bg-border" />
 
           {/* Row 2: Accessibility */}
-          <div className="flex items-center justify-between gap-4 px-4 py-4">
-            <div className="flex min-w-0 items-start gap-3">
+          <div className="flex items-center justify-between gap-5 px-5 py-5">
+            <div className="flex min-w-0 items-start gap-3.5">
               <div
                 className={cn(
-                  'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors',
+                  'mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors',
                   accessibilityGranted
-                    ? 'border-[var(--success)]/30 bg-[var(--success)]/10 text-[var(--success)]'
-                    : 'border-border bg-muted text-foreground'
+                    ? 'bg-[var(--success-solid)] text-white'
+                    : 'bg-[var(--badge-neutral-bg)] text-[var(--badge-neutral-fg)]'
                 )}
               >
-                <Keyboard className="size-4" aria-hidden="true" />
+                <Keyboard className="size-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-[13.5px] font-semibold tracking-wide text-foreground">
-                    Accessibility
-                  </h3>
-                  {!accessibilityGranted && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--ink-tertiary)]">
-                      <span
-                        className="size-1.5 animate-pulse rounded-full bg-[var(--brand)]"
-                        aria-hidden="true"
-                      />
-                      Live check
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 text-[12px] leading-[1.45] text-muted-foreground">
-                  Enables global hotkeys and automatic hands-free pasting directly into any app&apos;s
-                  text box (no manual ⌘V). Clicking Open Settings automatically refreshes stale
-                  entries from earlier builds.
+                <h3 className="text-[15px] font-semibold text-foreground">Accessibility</h3>
+                <p className="mt-1 text-[13.5px] leading-[1.5] font-medium text-muted-foreground">
+                  Enables your shortcut key and types text straight into whichever app you&apos;re
+                  using.
                 </p>
               </div>
             </div>
 
             <div className="shrink-0">
               {accessibilityGranted ? (
-                <Badge
-                  variant="outline"
-                  className="h-7 gap-1.5 rounded-full border-[var(--success)]/35 bg-[var(--success)]/10 px-2.5 font-mono text-[11px] font-medium text-[var(--success)]"
-                >
-                  <span
-                    className="size-1.5 rounded-full bg-[var(--success)]"
-                    aria-hidden="true"
-                  />
-                  <span>Granted ✓</span>
-                </Badge>
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--success-solid)] px-3.5 text-[13px] font-semibold text-white">
+                  <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
+                  Granted
+                </span>
               ) : (
                 <Button
                   type="button"
@@ -184,33 +154,33 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
                   variant="outline"
                   disabled={isOpeningAccessibility}
                   onClick={() => void handleOpenAccessibility()}
-                  className="h-8 gap-1.5 rounded-md border-[var(--border-strong)] bg-card px-3 text-[12px] font-medium text-foreground hover:bg-secondary"
+                  className="h-9 gap-1.5 rounded-lg border-[var(--border-strong)] bg-background px-4 text-[13.5px] font-semibold text-foreground hover:bg-secondary"
                 >
                   <span>Open Settings</span>
-                  <ExternalLink className="size-3 text-muted-foreground" aria-hidden="true" />
+                  <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
                 </Button>
               )}
             </div>
           </div>
         </Card>
 
-        <p className="mt-3 text-center text-[11.5px] text-[var(--ink-tertiary)]">
+        <p className="mt-4 text-center text-[13px] font-medium text-muted-foreground">
           {allGranted
-            ? 'Both macOS permissions are active. Ready to install the local speech engine.'
-            : 'You can also grant permissions later in Tweaks.'}
+            ? 'All set! Both permissions are active.'
+            : 'You can also update permissions anytime in Settings.'}
         </p>
       </div>
 
       {/* Footer bar */}
-      <footer className="mx-auto flex w-full max-w-[520px] items-center justify-between border-t border-border pt-4">
+      <footer className="mx-auto flex w-full max-w-[580px] items-center justify-between border-t border-border pt-5">
         <Button
           type="button"
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1.5 px-2.5 text-[12.5px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+          className="h-9 gap-1.5 px-3 text-[13.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          <ArrowLeft className="size-4" aria-hidden="true" />
           <span>Back</span>
         </Button>
 
@@ -219,11 +189,11 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
           size="sm"
           data-testid="onboarding-permissions-next"
           onClick={onNext}
-          className="group h-8.5 gap-1.5 rounded-md bg-[var(--brand)] px-4 text-[12.5px] font-medium text-[var(--brand-foreground)] hover:bg-[var(--brand-hover)]"
+          className="group h-10 gap-2 rounded-lg bg-gradient-to-b from-[#F04E23] to-[#D93810] px-5 text-[14px] font-semibold text-white hover:from-[#FA592E] hover:to-[#E23E14]"
         >
           <span>Continue</span>
           <ArrowRight
-            className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+            className="size-4 transition-transform duration-150 group-hover:translate-x-0.5"
             aria-hidden="true"
           />
         </Button>

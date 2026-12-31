@@ -1,7 +1,7 @@
 import type { CSSProperties, JSX } from 'react'
 import {
   BookOpen,
-  Cpu,
+  Globe,
   Home,
   NotebookPen,
   SlidersHorizontal,
@@ -21,7 +21,7 @@ import { fetchEngineStatus } from '@/fetchers/system'
 import { useModels } from '@/hooks/use-models'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
-import { formatBytes, hotkeyDisplayLabel } from '@/libs/formatters'
+import { hotkeyDisplayLabel } from '@/libs/formatters'
 
 export type DashboardViewId =
   | 'home'
@@ -46,8 +46,8 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'dictionary', label: 'Dictionary', icon: BookOpen },
   { id: 'snippets', label: 'Snippets', icon: TextQuote },
-  { id: 'tweaks', label: 'Tweaks', icon: SlidersHorizontal },
-  { id: 'models', label: 'Models', icon: Cpu },
+  { id: 'tweaks', label: 'Settings', icon: SlidersHorizontal },
+  { id: 'models', label: 'Languages', icon: Globe },
   { id: 'scratchpad', label: 'Scratchpad', icon: NotebookPen }
 ]
 
@@ -78,46 +78,43 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
   const statusHeadline = isDownloading
     ? 'Downloading…'
     : !status.ready
-      ? 'No Model'
+      ? 'Setup Needed'
       : isEngineError
-        ? 'Engine Error'
+        ? 'Needs Attention'
         : isEngineWarming
-          ? 'Warming Up…'
-          : 'TinyASR Ready'
+          ? 'Starting Up…'
+          : 'Ready · Offline'
 
-  const diskSummary = formatBytes(status.totalDiskBytes)
   const hotkeyLabel = hotkeyDisplayLabel(settings.hotkey)
 
   const telemetryTooltip = isReady
-    ? engineStatus?.loadedPack
-      ? `Pack: ${engineStatus.loadedPack}${engineStatus.threads > 1 ? ` · ${engineStatus.threads}T SIMD` : ' · WASM'}${engineStatus.warmupMs > 0 ? ` · ${Math.round(engineStatus.warmupMs)}ms boot` : ''}`
-      : 'Local TinyASR WASM engine standing by — 0 bytes sent to cloud'
+    ? 'Voice typing is active and runs privately on your Mac.'
     : isDownloading
-      ? 'Downloading and SHA-256 verifying TinyASR model files locally'
+      ? 'Downloading your selected language packs onto your Mac.'
       : isEngineError
-        ? (engineStatus?.lastError ?? 'Local ASR worker reported an error')
+        ? (engineStatus?.lastError ?? 'Voice engine encountered an error.')
         : !status.ready
-          ? 'Click to open Models and download a local TinyASR voice pack'
-          : 'Initializing local TinyASR WebAssembly runtime'
+          ? 'Open Languages to download a language pack.'
+          : 'Warming up voice recognition on your Mac…'
 
   return (
     <aside
-      aria-label="PitchFlow Studio Navigation"
-      className="flex h-full w-[212px] shrink-0 flex-col border-r border-border bg-[var(--bg-sidebar)] select-none"
+      aria-label="PitchFlow Navigation"
+      className="flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-[var(--bg-sidebar)] select-none"
     >
-      {/* Top 38px draggable spacer clear of macOS traffic lights */}
-      <div style={DRAG_REGION_STYLE} className="h-[38px] shrink-0" />
+      {/* Top 44px draggable spacer clear of macOS traffic lights */}
+      <div style={DRAG_REGION_STYLE} className="h-[44px] shrink-0" />
 
       {/* Sidebar Brand Header */}
-      <div style={DRAG_REGION_STYLE} className="flex items-center gap-2.5 px-4 pt-1 pb-4">
-        <PitchFlowMark size={18} />
-        <span className="text-[15.5px] font-semibold tracking-wide text-foreground">
-          Pitch<span className="font-normal text-[var(--brand)]">Flow</span>
+      <div style={DRAG_REGION_STYLE} className="flex items-center gap-3 px-5 pt-1 pb-6">
+        <PitchFlowMark size={20} />
+        <span className="text-[17px] font-semibold tracking-wide text-foreground">
+          Pitch<span className="font-semibold text-[var(--brand)]">Flow</span>
         </span>
       </div>
 
-      {/* Primary Studio Navigation */}
-      <nav aria-label="Studio views" style={NO_DRAG_STYLE} className="flex-1 space-y-0.5 px-2.5">
+      {/* Primary Navigation */}
+      <nav aria-label="Main views" style={NO_DRAG_STYLE} className="flex-1 space-y-1.5 px-3.5">
         {DASHBOARD_NAV_ITEMS.map((item) => {
           const Icon = item.icon
           const isActive = activeView === item.id
@@ -130,25 +127,17 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectView(item.id)}
               className={cn(
-                'group relative flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] tracking-wide transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                'group flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 text-[14px] font-medium tracking-wide transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                 isActive
-                  ? 'bg-[var(--brand-soft)] font-medium text-[var(--brand)]'
-                  : 'font-normal text-muted-foreground hover:bg-[var(--bg-surface-hover)] hover:text-foreground'
+                  ? 'bg-gradient-to-r from-[#E64319] to-[#F25A2B] text-white shadow-xs'
+                  : 'text-muted-foreground hover:bg-[var(--bg-surface-hover)] hover:text-foreground'
               )}
             >
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1.5 bottom-1.5 left-0 w-[2.5px] rounded-r-full bg-[var(--brand)]"
-                />
-              )}
               <Icon
                 aria-hidden="true"
                 className={cn(
-                  'size-[15px] shrink-0 transition-colors',
-                  isActive
-                    ? 'text-[var(--brand)]'
-                    : 'text-muted-foreground group-hover:text-foreground'
+                  'size-[18px] shrink-0 transition-colors',
+                  isActive ? 'text-white' : 'text-muted-foreground group-hover:text-foreground'
                 )}
               />
               <span className="truncate">{item.label}</span>
@@ -157,8 +146,8 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
         })}
       </nav>
 
-      {/* Sidebar Footer — Hardware Telemetry Strip */}
-      <div style={NO_DRAG_STYLE} className="p-2.5 pt-2">
+      {/* Sidebar Footer — Clean Status Card */}
+      <div style={NO_DRAG_STYLE} className="p-3.5 pt-2">
         <TooltipProvider delayDuration={300}>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -166,47 +155,35 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
                 type="button"
                 data-testid="sidebar-telemetry-card"
                 onClick={() => onSelectView('models')}
-                className="flex w-full cursor-pointer flex-col gap-1.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left transition-colors outline-none hover:border-[var(--border-strong)] focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="flex w-full cursor-pointer flex-col gap-2 rounded-xl border border-border bg-card px-3.5 py-3 text-left transition-colors outline-none hover:border-[var(--border-strong)] focus-visible:ring-2 focus-visible:ring-ring/50"
               >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="relative flex size-2 shrink-0 items-center justify-center">
-                    {(isReady || isDownloading || isEngineWarming) && (
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          'absolute inline-flex size-full animate-ping rounded-full opacity-55',
-                          isReady ? 'bg-[var(--success)]' : 'bg-[var(--warning)]'
-                        )}
-                      />
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'inline-flex size-2.5 shrink-0 rounded-full',
+                      isReady
+                        ? 'bg-[var(--success-solid)]'
+                        : isEngineError
+                          ? 'bg-[var(--danger-solid)]'
+                          : 'bg-[var(--warning-solid)]'
                     )}
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'relative inline-flex size-2 rounded-full',
-                        isReady
-                          ? 'bg-[var(--success)]'
-                          : isEngineError
-                            ? 'bg-[var(--danger)]'
-                            : 'bg-[var(--warning)]'
-                      )}
-                    />
-                  </span>
-                  <span className="truncate text-[11.5px] font-medium tracking-wide text-foreground tabular-nums">
+                  />
+                  <span className="truncate text-[13px] font-semibold text-foreground">
                     {statusHeadline}
-                    <span className="text-muted-foreground"> · {diskSummary}</span>
                   </span>
                 </div>
 
-                <div className="flex min-w-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                   <span className="shrink-0">Hold</span>
-                  <kbd className="inline-flex shrink-0 items-center rounded-[4px] border border-border bg-background px-1 py-px font-mono text-[10px] leading-tight font-medium text-foreground shadow-[0_1px_0_0_var(--border)]">
+                  <kbd className="inline-flex shrink-0 items-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] leading-tight font-semibold text-foreground">
                     {hotkeyLabel}
                   </kbd>
-                  <span className="truncate">· 0 B cloud</span>
+                  <span className="truncate">to speak</span>
                 </div>
               </button>
             </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8} className="max-w-[220px] font-mono text-[11px]">
+            <TooltipContent side="right" sideOffset={8} className="max-w-[230px] text-[12.5px]">
               {telemetryTooltip}
             </TooltipContent>
           </Tooltip>

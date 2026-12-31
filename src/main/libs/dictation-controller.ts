@@ -137,7 +137,14 @@ const resolvePrimaryInstalledPack = (
   return installedAsr[0] ?? null
 }
 
+const normalizeBaseLang = (lang: string): string => {
+  const trimmed = lang.trim().replace(/_/g, '-').toLowerCase()
+  return trimmed.split('-')[0] ?? trimmed
+}
+
 const buildAutoDetectMaps = (
+  primaryLanguage: string,
+  secondaryLanguage: string | null,
   primaryPack: ModelCatalogEntry,
   installedAsrPacks: readonly ModelCatalogEntry[]
 ): { candidateLanguages: string[]; installedPacksByLang: Record<string, string> } => {
@@ -145,17 +152,37 @@ const buildAutoDetectMaps = (
   const candidateLanguages: string[] = []
   const seen = new Set<string>()
 
-  const orderedPacks = [
-    primaryPack,
-    ...installedAsrPacks.filter((pack) => pack.id !== primaryPack.id)
-  ]
+  const addCandidate = (lang: string, packRawFile: string): void => {
+    const base = normalizeBaseLang(lang)
+    if (!base || seen.has(base)) return
+    seen.add(base)
+    candidateLanguages.push(base)
+    installedPacksByLang[base] = packRawFile
+  }
 
-  for (const pack of orderedPacks) {
+  // 1. Always register the user's primary language on its pack
+  addCandidate(primaryLanguage, primaryPack.rawFile)
+
+  // 2. If user selected a secondary language and we have an installed pack for it, add it next
+  if (secondaryLanguage) {
+    const secBase = normalizeBaseLang(secondaryLanguage)
+    const secPack = installedAsrPacks.find((pack) =>
+      pack.languages.some((l) => normalizeBaseLang(l) === secBase)
+    )
+    if (secPack) {
+      addCandidate(secBase, secPack.rawFile)
+    }
+  }
+
+  // 3. Automatically include languages from any additional installed ASR packs so any
+  //    language the user downloads later works with auto-switching automatically.
+  //    When >=2 packs are installed without an explicit secondary language, include all
+  //    languages across all installed packs (including the primary pack).
+  const includePrimaryPackSiblings = !secondaryLanguage && installedAsrPacks.length >= 2
+  for (const pack of installedAsrPacks) {
+    if (pack.id === primaryPack.id && !includePrimaryPackSiblings) continue
     for (const lang of pack.languages) {
-      if (seen.has(lang)) continue
-      seen.add(lang)
-      candidateLanguages.push(lang)
-      installedPacksByLang[lang] = pack.rawFile
+      addCandidate(lang, pack.rawFile)
     }
   }
 
@@ -580,8 +607,14 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     activeBpeCount = bpeTerms.length
 
     const installedAsrPacks = resolveInstalledAsrPacks(catalog, modelsStatus)
+    const { candidateLanguages, installedPacksByLang } = buildAutoDetectMaps(
+      activeLanguage,
+      settings.secondaryLanguage,
+      primaryPack,
+      installedAsrPacks
+    )
     const useAutoDetect =
-      settings.autoDetectLanguage && modelsStatus.hasTinyLid && installedAsrPacks.length >= 2
+      settings.autoDetectLanguage && modelsStatus.hasTinyLid && candidateLanguages.length >= 2
 
     if (!asrController.isRunning()) {
       void asrController
@@ -612,10 +645,6 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
     }
 
     if (useAutoDetect) {
-      const { candidateLanguages, installedPacksByLang } = buildAutoDetectMaps(
-        primaryPack,
-        installedAsrPacks
-      )
       sessionPayload.candidateLanguages = candidateLanguages
       sessionPayload.installedPacksByLang = installedPacksByLang
     }

@@ -198,10 +198,10 @@ describe('createModelManager', () => {
     expect(snapshot.ready).toBe(true)
     expect(snapshot.coreReady).toBe(true)
     expect(snapshot.hasAnyAsrPack).toBe(true)
-    expect(snapshot.hasTinyLid).toBe(false)
+    expect(snapshot.hasTinyLid).toBe(true)
     expect(snapshot.activeDownloads).toEqual([])
     expect(new Set(snapshot.installedIds)).toEqual(
-      new Set([SILERO_VAD_ID, TINYPAR_ID, DEFAULT_ASR_PACK_ID])
+      new Set([SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, DEFAULT_ASR_PACK_ID])
     )
 
     // Verify lifecycle phases and monotonic percent 0 -> 100
@@ -228,20 +228,23 @@ describe('createModelManager', () => {
     // Verify exact uncompressed bytes on disk
     const vadPath = manager.getModelPath(SILERO_VAD_ID)
     const parPath = manager.getModelPath(TINYPAR_ID)
+    const lidPath = manager.getModelPath(TINYLID_ID)
     const asrPath = manager.getModelPath(DEFAULT_ASR_PACK_ID)
     expect(vadPath).toBe(join(modelsDir, 'silero_vad.onnx'))
     expect(parPath).toBe(join(modelsDir, 'tinypar.tpar'))
+    expect(lidPath).toBe(join(modelsDir, 'tinylid.bin'))
     expect(asrPath).toBe(join(modelsDir, 'en-es-it-pt.tzf'))
 
     expect(readFileSync(vadPath!)).toEqual(assets['silero_vad.onnx.gz'].raw)
     expect(readFileSync(parPath!)).toEqual(assets['tinypar.tpar.gz'].raw)
+    expect(readFileSync(lidPath!)).toEqual(assets['tinylid.bin.gz'].raw)
     expect(readFileSync(asrPath!)).toEqual(assets['en-es-it-pt.tzf.gz'].raw)
 
     // Verify manifest.json and ZERO leftover .part/.tmp files
     const manifest = manager.readManifest()
     expect(manifest.version).toBe(1)
     expect(Object.keys(manifest.entries).sort()).toEqual(
-      [DEFAULT_ASR_PACK_ID, SILERO_VAD_ID, TINYPAR_ID].sort()
+      [DEFAULT_ASR_PACK_ID, SILERO_VAD_ID, TINYLID_ID, TINYPAR_ID].sort()
     )
     expect(listPartFiles(modelsDir)).toEqual([])
 
@@ -261,6 +264,7 @@ describe('createModelManager', () => {
     expect(offlineSnapshot.totalDiskBytes).toBe(
       assets['silero_vad.onnx.gz'].raw.byteLength +
         assets['tinypar.tpar.gz'].raw.byteLength +
+        assets['tinylid.bin.gz'].raw.byteLength +
         assets['en-es-it-pt.tzf.gz'].raw.byteLength
     )
   })

@@ -161,6 +161,8 @@ const isValidSettingValue = <K extends keyof AppSettings>(
       return typeof value === 'string' && VALID_HOTKEYS.has(value as HotkeyId)
     case 'primaryLanguage':
       return typeof value === 'string' && value.trim().length > 0
+    case 'secondaryLanguage':
+      return value === null || (typeof value === 'string' && value.trim().length > 0)
     case 'asrThreads':
       return typeof value === 'number' && Number.isFinite(value) && value >= 1
     case 'asrBeamMode':

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   /* Light Mode — "Studio Paper" */
@@ -10,19 +11,27 @@
   --border-strong: #CFC8BA;        /* oklch(0.832 0.016 80) */
 
   --ink-primary: #161513;          /* >15:1 contrast */
-  --ink-secondary: #5C5850;        /* >6.3:1 contrast */
-  --ink-tertiary: #8E887D;
+  --ink-secondary: #4E4A43;        /* >7.8:1 contrast for crisp readable body copy */
+  --ink-tertiary: #756F65;
 
   /* Brand — Signal Vermilion (WCAG AA 4.55:1 with white text) */
   --brand: #E64319;                /* oklch(0.618 0.214 33.8) */
   --brand-hover: #CC3610;
-  --brand-soft: #FDECE6;
+  --brand-soft: #FCE5DD;
   --brand-foreground: #FFFDFB;
 
-  /* Semantic */
-  --success: #1E8E5A;
-  --warning: #C97A10;
-  --danger: #D12F2F;
+  /* Solid Semantic Badges (no muddy translucent opacity/35 borders) */
+  --success: #16804D;
+  --success-solid: #15804C;
+  --success-foreground: #FFFFFF;
+  --warning: #C26D0A;
+  --warning-solid: #D97706;
+  --warning-foreground: #FFFFFF;
+  --danger: #CC2929;
+  --danger-solid: #DC2626;
+  --danger-foreground: #FFFFFF;
+  --badge-neutral-bg: #EAE5DA;
+  --badge-neutral-fg: #2D2A25;
 
   /* shadcn/ui token mapping */
   --background: var(--bg-canvas);
@@ -67,22 +76,30 @@
   --bg-canvas: #111110;
   --bg-sidebar: #0C0C0B;
   --bg-surface: #191917;
-  --bg-surface-hover: #232220;
-  --border-subtle: #2A2926;
-  --border-strong: #3D3B37;
+  --bg-surface-hover: #242320;
+  --border-subtle: #2C2B27;
+  --border-strong: #403E39;
 
-  --ink-primary: #F4F1EA;
-  --ink-secondary: #A6A096;
-  --ink-tertiary: #6E6961;
+  --ink-primary: #F5F2EB;
+  --ink-secondary: #B8B2A7;
+  --ink-tertiary: #847E75;
 
   --brand: #FF5626;
   --brand-hover: #FF6D42;
-  --brand-soft: rgba(255, 86, 38, 0.14);
-  --brand-foreground: #121110;
+  --brand-soft: #2D1B15;
+  --brand-foreground: #FFFFFF;
 
-  --success: #34D399;
+  --success: #22C55E;
+  --success-solid: #16A34A;
+  --success-foreground: #FFFFFF;
   --warning: #F59E0B;
-  --danger: #F87171;
+  --warning-solid: #D97706;
+  --warning-foreground: #FFFFFF;
+  --danger: #EF4444;
+  --danger-solid: #DC2626;
+  --danger-foreground: #FFFFFF;
+  --badge-neutral-bg: #272622;
+  --badge-neutral-fg: #E6E2D9;
 }
 
 @theme inline {

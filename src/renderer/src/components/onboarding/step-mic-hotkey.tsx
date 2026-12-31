@@ -13,7 +13,6 @@ import {
 import type { KeyHookEvent } from '@shared/types/native'
 import type { HotkeyId } from '@shared/types/settings'
 import { KeycapBadge } from '@/components/brand/keycap-badge'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -360,103 +359,107 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
   return (
     <section
       aria-label="Microphone and Hotkey Check"
-      className="flex h-full w-full flex-col justify-between px-6 py-3.5"
+      className="flex h-full w-full flex-col justify-between px-6 py-5"
     >
-      <div className="mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-center">
-        <div className="mb-2.5">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-medium tracking-[0.14em] text-[var(--ink-tertiary)] uppercase">
-              Step 04 · Mic &amp; Hotkey
+      <div className="mx-auto flex w-full max-w-[580px] flex-1 flex-col justify-center">
+        <div className="mb-5">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold tracking-wide text-[var(--brand)] uppercase">
+              Step 4 · Mic &amp; Shortcut
             </span>
-            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-              {hotkeyVerified ? 'Hotkey verified' : hotkeyDisplayLabel(settings.hotkey)}
+            <span className="rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)]">
+              {hotkeyVerified ? 'Shortcut verified' : hotkeyDisplayLabel(settings.hotkey)}
             </span>
           </div>
 
-          <h2 className="font-sans text-[24px] leading-[1.15] font-semibold tracking-wide text-foreground">
-            Check your mic &amp; trigger key.
+          <h2 className="font-sans text-[28px] leading-[1.15] font-semibold tracking-wide text-foreground">
+            Check your mic &amp; shortcut key.
           </h2>
-          <p className="mt-1 text-[12.5px] leading-[1.5] tracking-wide text-muted-foreground">
-            Pick your mic and trigger key — hold to dictate, or double-tap to lock hands-free.
+          <p className="mt-1.5 text-[14px] leading-[1.55] font-medium text-muted-foreground">
+            Pick your microphone and shortcut — hold it to talk, or double-tap to speak hands-free.
           </p>
         </div>
 
-        <div className="flex flex-col gap-2.5">
-          {/* Card 1: Microphone Check & 24-Bar Signal Vermilion VU Meter */}
-          <Card className="gap-0 border-border py-0 shadow-none">
-            <CardContent className="flex flex-col gap-2.5 p-3">
+        <div className="flex flex-col gap-4">
+          {/* Card 1: Microphone Check */}
+          <Card className="gap-0 rounded-2xl border-border py-0 shadow-none">
+            <CardContent className="flex flex-col gap-3.5 p-4.5">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex size-7 items-center justify-center rounded-md border border-border bg-muted text-foreground">
-                    <Mic className="size-3.5" aria-hidden="true" />
+                <div className="flex items-center gap-3">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-[var(--badge-neutral-bg)] text-[var(--badge-neutral-fg)]">
+                    <Mic className="size-4.5" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-[13px] font-medium leading-tight text-foreground">
-                      Microphone Input
+                    <p className="text-[14.5px] font-semibold leading-tight text-foreground">
+                      Microphone
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      24-band live input monitor
+                    <p className="mt-0.5 text-[13px] font-medium text-muted-foreground">
+                      Choose which mic PitchFlow uses
                     </p>
                   </div>
                 </div>
 
                 <Button
                   type="button"
-                  variant={isTestingMic ? 'secondary' : 'outline'}
-                  size="xs"
+                  variant={isTestingMic ? 'default' : 'outline'}
+                  size="sm"
                   onClick={handleToggleMicTest}
                   data-testid="onboarding-mic-test-toggle"
                   className={cn(
-                    'h-7 gap-1.5 px-2.5 text-[11px]',
-                    isTestingMic &&
-                      'border-[var(--brand)]/35 bg-[var(--brand-soft)] text-[var(--brand)]'
+                    'h-8.5 gap-1.5 rounded-lg px-3.5 text-[13px] font-semibold',
+                    isTestingMic && 'bg-[var(--brand)] text-white hover:bg-[var(--brand-hover)]'
                   )}
                 >
                   {isTestingMic ? (
                     <>
-                      <MicOff className="size-3" aria-hidden="true" />
+                      <MicOff className="size-3.5" aria-hidden="true" />
                       Stop Test
                     </>
                   ) : (
                     <>
-                      <Volume2 className="size-3" aria-hidden="true" />
+                      <Volume2 className="size-3.5" aria-hidden="true" />
                       Test Mic
                     </>
                   )}
                 </Button>
               </div>
 
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2.5">
                 <Select value={selectedMicValue} onValueChange={handleMicChange}>
                   <SelectTrigger
-                    size="sm"
                     aria-label="Select microphone input"
                     data-testid="onboarding-mic-select"
-                    className="w-full border-border bg-background text-[12px]"
+                    className="h-10 w-full rounded-lg border-[var(--border-strong)] bg-background px-3.5 text-[13.5px] font-medium"
                   >
                     <SelectValue placeholder="System Default Microphone" />
                   </SelectTrigger>
                   <SelectContent position="popper">
-                    <SelectItem value={DEFAULT_MIC_VALUE}>System Default Microphone</SelectItem>
+                    <SelectItem value={DEFAULT_MIC_VALUE} className="text-[13.5px] font-medium">
+                      System Default Microphone
+                    </SelectItem>
                     {audioInputs.map((device) => (
-                      <SelectItem key={device.deviceId} value={device.deviceId}>
+                      <SelectItem
+                        key={device.deviceId}
+                        value={device.deviceId}
+                        className="text-[13.5px] font-medium"
+                      >
                         {device.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
 
-                {/* 24-Bar Horizontal Signal Vermilion VU Meter */}
+                {/* Live Input Level Bar */}
                 <div
                   aria-label="Microphone level meter"
                   data-testid="onboarding-vu-meter"
-                  className="flex flex-col gap-1 rounded-lg border border-border/80 bg-muted/60 px-3 py-1.5"
+                  className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/60 px-3.5 py-2.5"
                 >
                   <div className="flex h-4 items-center gap-[3px]">
                     {vuBars.map((intensity, idx) => {
                       const isLit = isTestingMic && intensity > 0.04
                       const isHotZone = idx >= VU_BAR_COUNT - 4
-                      const heightPct = isLit ? Math.round(28 + intensity * 72) : 22
+                      const heightPct = isLit ? Math.round(28 + intensity * 72) : 24
                       return (
                         <div key={idx} className="flex h-full flex-1 items-center justify-center">
                           <span
@@ -467,7 +470,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                                 ? isHotZone
                                   ? 'bg-[var(--brand-hover)] opacity-100'
                                   : 'bg-[var(--brand)] opacity-95'
-                                : 'bg-border/90 opacity-65'
+                                : 'bg-border'
                             )}
                           />
                         </div>
@@ -475,76 +478,68 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                     })}
                   </div>
 
-                  <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
-                    <span className="flex items-center gap-1.5">
+                  <div className="flex items-center justify-between text-[12.5px] font-medium text-muted-foreground">
+                    <span className="flex items-center gap-2">
                       <span
                         className={cn(
-                          'size-1.5 rounded-full transition-colors',
+                          'size-2 rounded-full transition-colors',
                           signalActive
                             ? 'bg-[var(--brand)]'
                             : isTestingMic
-                              ? 'bg-[var(--success)]'
+                              ? 'bg-[var(--success-solid)]'
                               : 'bg-border'
                         )}
                       />
                       {isTestingMic
                         ? signalActive
-                          ? 'Signal live · Ready'
-                          : 'Listening — speak softly to test'
-                        : 'Idle — click Test Mic to preview input'}
+                          ? 'Hearing you clearly'
+                          : 'Listening — speak to check your mic'
+                        : 'Click Test Mic to check your voice level'}
                     </span>
-                    <span>24-CH VU</span>
                   </div>
                 </div>
 
                 {micError !== null && (
-                  <p className="text-[11px] text-[var(--warning)]">{micError}</p>
+                  <p className="text-[13px] font-medium text-[var(--warning)]">{micError}</p>
                 )}
               </div>
             </CardContent>
           </Card>
 
           {/* Card 2: Interactive Mac Keycap Hotkey Tester */}
-          <Card className="gap-0 border-border py-0 shadow-none">
-            <CardContent className="flex flex-col gap-2.5 p-3">
+          <Card className="gap-0 rounded-2xl border-border py-0 shadow-none">
+            <CardContent className="flex flex-col gap-3.5 p-4.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex size-7 items-center justify-center rounded-md border border-border bg-muted text-foreground">
-                    <Keyboard className="size-3.5" aria-hidden="true" />
+                <div className="flex items-center gap-3">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-[var(--badge-neutral-bg)] text-[var(--badge-neutral-fg)]">
+                    <Keyboard className="size-4.5" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-[13px] font-medium leading-tight text-foreground">
-                      Push-to-Talk Hotkey
+                    <p className="text-[14.5px] font-semibold leading-tight text-foreground">
+                      Dictation Shortcut
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Hold to speak, release to inject anywhere
+                    <p className="mt-0.5 text-[13px] font-medium text-muted-foreground">
+                      Hold to talk, release to insert text
                     </p>
                   </div>
                 </div>
 
                 {hotkeyVerified ? (
-                  <Badge
-                    variant="outline"
+                  <span
                     data-testid="onboarding-hotkey-verified"
-                    className="border-[var(--success)]/35 bg-[var(--success)]/12 font-mono text-[10px] text-[var(--success)]"
+                    className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--success-solid)] px-3 text-[12px] font-semibold text-white"
                   >
-                    <Check className="size-3" aria-hidden="true" />
-                    Verified ✓
-                  </Badge>
+                    <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
+                    Verified
+                  </span>
                 ) : accessibilityMissing ? (
-                  <Badge
-                    variant="outline"
-                    className="border-amber-500/35 bg-amber-500/12 font-mono text-[10px] text-amber-500"
-                  >
+                  <span className="inline-flex h-7 items-center rounded-full bg-[var(--warning-solid)] px-3 text-[12px] font-semibold text-white">
                     Accessibility off
-                  </Badge>
+                  </span>
                 ) : (
-                  <Badge
-                    variant="outline"
-                    className="border-border bg-muted/60 font-mono text-[10px] text-muted-foreground"
-                  >
+                  <span className="inline-flex h-7 items-center rounded-full bg-[var(--badge-neutral-bg)] px-3 text-[12px] font-semibold text-[var(--badge-neutral-fg)]">
                     Press key to test
-                  </Badge>
+                  </span>
                 )}
               </div>
 
@@ -552,34 +547,36 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                 <div
                   role="alert"
                   data-testid="onboarding-hotkey-accessibility-warning"
-                  className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--warning-solid)] bg-[#FEF7EC] px-3.5 py-2.5 dark:bg-[#241D14]"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-foreground">
-                    <AlertTriangle className="size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+                  <div className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-foreground">
+                    <AlertTriangle
+                      className="size-4 shrink-0 text-[var(--warning)]"
+                      aria-hidden="true"
+                    />
                     <span className="truncate">
-                      Accessibility isn&apos;t active yet — global hotkeys are paused.
+                      Accessibility access is needed for your shortcut key.
                     </span>
                   </div>
                   <Button
                     type="button"
                     size="xs"
-                    variant="outline"
                     onClick={() => void openAccessibilitySettings()}
-                    className="h-6 shrink-0 gap-1 border-amber-500/40 bg-background/80 px-2 text-[10.5px] font-medium text-foreground hover:bg-background"
+                    className="h-8 shrink-0 gap-1.5 rounded-lg bg-[var(--warning-solid)] px-3 text-[12.5px] font-semibold text-white hover:bg-[#B45309]"
                   >
-                    <ExternalLink className="size-2.5" aria-hidden="true" />
+                    <ExternalLink className="size-3" aria-hidden="true" />
                     Grant Access
                   </Button>
                 </div>
               )}
 
               {/* Tactile Keycap Stage */}
-              <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-muted/50 px-4 py-2">
+              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-muted/50 px-4 py-3">
                 <div className="flex items-center gap-2" data-testid="onboarding-hotkey-stage">
                   {activeTokens.map((token, idx) => (
                     <div key={`${settings.hotkey}-${token}`} className="flex items-center gap-2">
                       {idx > 0 && (
-                        <span className="font-mono text-[11px] text-muted-foreground">+</span>
+                        <span className="font-mono text-[12px] text-muted-foreground">+</span>
                       )}
                       <KeycapBadge
                         label={token}
@@ -590,12 +587,12 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                     </div>
                   ))}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[13px] font-medium text-muted-foreground">
                   {accessibilityMissing
-                    ? 'Grant Accessibility above, then press your trigger key to verify globally'
+                    ? 'Grant Accessibility above, then press your shortcut key'
                     : keyPressed
                       ? 'Key detected — release when ready'
-                      : `Press ${hotkeyDisplayLabel(settings.hotkey)} now to verify`}
+                      : `Press ${hotkeyDisplayLabel(settings.hotkey)} now to test`}
                 </p>
               </div>
 
@@ -603,7 +600,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
               <div
                 role="radiogroup"
                 aria-label="Choose dictation hotkey"
-                className="grid grid-cols-4 gap-1.5"
+                className="grid grid-cols-4 gap-2"
               >
                 {HOTKEY_OPTIONS.map((option) => {
                   const isSelected = settings.hotkey === option.id
@@ -616,9 +613,9 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                       data-testid={`onboarding-hotkey-option-${option.id}`}
                       onClick={() => handleSelectHotkey(option.id)}
                       className={cn(
-                        'flex items-center justify-center rounded-md border px-2 py-1.5 font-mono text-[11px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                        'flex h-9 items-center justify-center rounded-lg border px-2.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                         isSelected
-                          ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]'
+                          ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
                           : 'border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground'
                       )}
                     >
@@ -632,9 +629,15 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
         </div>
       </div>
 
-      <footer className="mx-auto flex w-full max-w-[520px] items-center justify-between pt-2.5">
-        <Button type="button" variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
+      <footer className="mx-auto flex w-full max-w-[580px] items-center justify-between border-t border-border pt-4">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="h-9 gap-1.5 px-3 text-[13.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
           Back
         </Button>
 
@@ -643,10 +646,10 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
           size="sm"
           onClick={onNext}
           data-testid="onboarding-hotkey-next"
-          className="gap-1.5"
+          className="h-10 gap-2 rounded-lg bg-gradient-to-b from-[#F04E23] to-[#D93810] px-5 text-[14px] font-semibold text-white hover:from-[#FA592E] hover:to-[#E23E14]"
         >
           Continue
-          <ArrowRight className="size-3.5" aria-hidden="true" />
+          <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       </footer>
     </section>

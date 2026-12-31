@@ -31,10 +31,10 @@ export interface WindowManager {
   destroyAll: () => void
 }
 
-const DASHBOARD_WIDTH = 880
-const DASHBOARD_HEIGHT = 600
-const DASHBOARD_MIN_WIDTH = 760
-const DASHBOARD_MIN_HEIGHT = 520
+const DASHBOARD_WIDTH = 1000
+const DASHBOARD_HEIGHT = 700
+const DASHBOARD_MIN_WIDTH = 840
+const DASHBOARD_MIN_HEIGHT = 580
 const DASHBOARD_BG = '#F5F2EB'
 
 const getRendererBaseUrl = (): string | null => {

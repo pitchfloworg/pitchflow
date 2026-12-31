@@ -13,19 +13,27 @@ import {
   X
 } from 'lucide-react'
 import {
-  TINYASR_MODEL_CATALOG,
-  TINYLID_ID
+  findPackForLanguage,
+  getLanguageName,
+  SUPPORTED_LANGUAGES,
+  TINYASR_MODEL_CATALOG
 } from '@shared/constants/models'
 import type {
   DownloadProgress,
   ModelCatalogEntry,
   ModelDownloadPhase
 } from '@shared/types/model'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { useModels } from '@/hooks/use-models'
@@ -34,7 +42,7 @@ import { cn } from '@/libs/cn'
 import { formatBytes } from '@/libs/formatters'
 
 const STORAGE_METER_SOFT_CAP_BYTES = 250_000_000
-const TINYLID_FALLBACK_GZIP_BYTES = 3_877_996
+const NO_SECONDARY_VALUE = '__none__'
 
 const ACTIVE_PHASES: ReadonlySet<ModelDownloadPhase> = new Set([
   'queued',
@@ -50,11 +58,11 @@ function formatPhaseLabel(phase: ModelDownloadPhase): string {
     case 'downloading':
       return 'Downloading'
     case 'verifying':
-      return 'Verifying SHA-256'
+      return 'Verifying'
     case 'extracting':
-      return 'Extracting'
+      return 'Installing'
     case 'ready':
-      return 'Verified'
+      return 'Ready'
     case 'cancelled':
       return 'Cancelled'
     case 'error':
@@ -76,12 +84,31 @@ function extractErrorMessage(err: unknown): string {
   return 'Download failed. Check your internet connection and try again.'
 }
 
-function packIncludesLanguage(pack: ModelCatalogEntry, langCode: string): boolean {
-  const target = langCode.trim().toLowerCase()
+function normalizeBaseLang(code: string): string {
+  return code.trim().toLowerCase().split(/[-_]/)[0] ?? ''
+}
+
+function packIncludesLanguage(pack: ModelCatalogEntry, langCode: string | null): boolean {
+  if (!langCode) {
+    return false
+  }
+  const target = normalizeBaseLang(langCode)
   if (!target) {
     return false
   }
-  return pack.languages.some((code) => code.toLowerCase() === target)
+  return pack.languages.some((code) => normalizeBaseLang(code) === target)
+}
+
+function getUniqueBaseLanguageCodes(languages: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const code of languages) {
+    const base = normalizeBaseLang(code)
+    if (!base || seen.has(base)) continue
+    seen.add(base)
+    result.push(base)
+  }
+  return result
 }
 
 function matchesSearchQuery(pack: ModelCatalogEntry, rawQuery: string): boolean {
@@ -90,11 +117,16 @@ function matchesSearchQuery(pack: ModelCatalogEntry, rawQuery: string): boolean 
     return true
   }
 
+  const languageNames = getUniqueBaseLanguageCodes(pack.languages).map((code) =>
+    getLanguageName(code)
+  )
+
   const haystack = [
     pack.label,
     pack.id,
     pack.description,
-    ...pack.languages
+    ...pack.languages,
+    ...languageNames
   ]
     .join(' ')
     .toLowerCase()
@@ -144,11 +176,6 @@ export function ModelsPage(): JSX.Element {
     [catalog]
   )
 
-  const tinyLidPack = useMemo(
-    () => effectiveCatalog.find((entry) => entry.id === TINYLID_ID),
-    [effectiveCatalog]
-  )
-
   const asrPacks = useMemo(
     () => effectiveCatalog.filter((entry) => entry.kind === 'asr'),
     [effectiveCatalog]
@@ -177,18 +204,43 @@ export function ModelsPage(): JSX.Element {
     [activeDownloadsSet, pendingDownloads, progressByPack]
   )
 
+  // Count how many distinct languages are ready for auto-switching
+  const activeCandidateLanguageCount = useMemo(() => {
+    const langs = new Set<string>()
+    const primaryBase = normalizeBaseLang(settings.primaryLanguage)
+    if (primaryBase) langs.add(primaryBase)
+    if (settings.secondaryLanguage) {
+      const secondaryBase = normalizeBaseLang(settings.secondaryLanguage)
+      if (secondaryBase) langs.add(secondaryBase)
+    }
+    if (installedAsrPacks.length >= 2) {
+      for (const pack of installedAsrPacks) {
+        for (const code of getUniqueBaseLanguageCodes(pack.languages)) {
+          langs.add(code)
+        }
+      }
+    }
+    return langs.size
+  }, [installedAsrPacks, settings.primaryLanguage, settings.secondaryLanguage])
+
   const sortedFilteredPacks = useMemo(() => {
     const filtered = asrPacks.filter((pack) => matchesSearchQuery(pack, searchQuery))
     const primaryLang = settings.primaryLanguage
+    const secondaryLang = settings.secondaryLanguage
 
     return [...filtered].sort((a, b) => {
       const aInstalled = installedSet.has(a.id)
       const bInstalled = installedSet.has(b.id)
       const aPrimary = aInstalled && packIncludesLanguage(a, primaryLang)
       const bPrimary = bInstalled && packIncludesLanguage(b, primaryLang)
+      const aSecondary = aInstalled && packIncludesLanguage(a, secondaryLang)
+      const bSecondary = bInstalled && packIncludesLanguage(b, secondaryLang)
 
       if (aPrimary !== bPrimary) {
         return aPrimary ? -1 : 1
+      }
+      if (aSecondary !== bSecondary) {
+        return aSecondary ? -1 : 1
       }
       if (aInstalled !== bInstalled) {
         return aInstalled ? -1 : 1
@@ -200,7 +252,7 @@ export function ModelsPage(): JSX.Element {
       }
       return 0
     })
-  }, [asrPacks, installedSet, searchQuery, settings.primaryLanguage])
+  }, [asrPacks, installedSet, searchQuery, settings.primaryLanguage, settings.secondaryLanguage])
 
   const handleDownload = useCallback(
     async (packId: string) => {
@@ -254,9 +306,7 @@ export function ModelsPage(): JSX.Element {
       try {
         const nextStatus = await remove(pack.id)
 
-        if (pack.id === TINYLID_ID && settings.autoDetectLanguage) {
-          void updateSetting('autoDetectLanguage', false).catch(() => undefined)
-        } else if (pack.kind === 'asr') {
+        if (pack.kind === 'asr') {
           const nextInstalledSet = new Set(nextStatus.installedIds)
           const remainingAsr = asrPacks.filter((entry) => nextInstalledSet.has(entry.id))
           const stillSupportsPrimary = remainingAsr.some((entry) =>
@@ -265,6 +315,14 @@ export function ModelsPage(): JSX.Element {
           const fallbackLang = remainingAsr[0]?.languages[0]
           if (!stillSupportsPrimary && fallbackLang) {
             void updateSetting('primaryLanguage', fallbackLang).catch(() => undefined)
+          }
+          if (settings.secondaryLanguage) {
+            const stillSupportsSecondary = remainingAsr.some((entry) =>
+              packIncludesLanguage(entry, settings.secondaryLanguage)
+            )
+            if (!stillSupportsSecondary) {
+              void updateSetting('secondaryLanguage', null).catch(() => undefined)
+            }
           }
         }
       } catch (err: unknown) {
@@ -277,7 +335,62 @@ export function ModelsPage(): JSX.Element {
         })
       }
     },
-    [asrPacks, remove, settings.autoDetectLanguage, settings.primaryLanguage, updateSetting]
+    [
+      asrPacks,
+      remove,
+      settings.primaryLanguage,
+      settings.secondaryLanguage,
+      updateSetting
+    ]
+  )
+
+  const handlePrimaryLanguageChange = useCallback(
+    async (nextCode: string) => {
+      await updateSetting('primaryLanguage', nextCode)
+      if (
+        settings.secondaryLanguage &&
+        normalizeBaseLang(settings.secondaryLanguage) === normalizeBaseLang(nextCode)
+      ) {
+        await updateSetting('secondaryLanguage', null)
+      }
+      const targetPack = findPackForLanguage(nextCode, status.installedIds)
+      if (targetPack && !installedSet.has(targetPack.id) && !isPackDownloading(targetPack.id)) {
+        void handleDownload(targetPack.id)
+      }
+    },
+    [
+      handleDownload,
+      installedSet,
+      isPackDownloading,
+      settings.secondaryLanguage,
+      status.installedIds,
+      updateSetting
+    ]
+  )
+
+  const handleSecondaryLanguageChange = useCallback(
+    async (nextValue: string) => {
+      const nextCode = nextValue === NO_SECONDARY_VALUE ? null : nextValue
+      await updateSetting('secondaryLanguage', nextCode)
+      if (!nextCode) {
+        return
+      }
+      if (!settings.autoDetectLanguage) {
+        await updateSetting('autoDetectLanguage', true)
+      }
+      const targetPack = findPackForLanguage(nextCode, status.installedIds)
+      if (targetPack && !installedSet.has(targetPack.id) && !isPackDownloading(targetPack.id)) {
+        void handleDownload(targetPack.id)
+      }
+    },
+    [
+      handleDownload,
+      installedSet,
+      isPackDownloading,
+      settings.autoDetectLanguage,
+      status.installedIds,
+      updateSetting
+    ]
   )
 
   const handleSetPrimary = useCallback(
@@ -286,7 +399,7 @@ export function ModelsPage(): JSX.Element {
       if (!targetLang) {
         return
       }
-      await updateSetting('primaryLanguage', targetLang)
+      await updateSetting('primaryLanguage', normalizeBaseLang(targetLang))
     },
     [updateSetting]
   )
@@ -298,267 +411,237 @@ export function ModelsPage(): JSX.Element {
     [updateSetting]
   )
 
+  const primaryBase = normalizeBaseLang(settings.primaryLanguage) || 'en'
+  const secondaryBase = settings.secondaryLanguage
+    ? normalizeBaseLang(settings.secondaryLanguage)
+    : null
+
+  const secondaryOptions = useMemo(
+    () => SUPPORTED_LANGUAGES.filter((lang) => lang.code !== primaryBase),
+    [primaryBase]
+  )
+
   const storageMeterPercent =
     status.totalDiskBytes <= 0
       ? 0
-      : Math.max(4, Math.min(100, Math.round((status.totalDiskBytes / STORAGE_METER_SOFT_CAP_BYTES) * 100)))
+      : Math.max(
+          4,
+          Math.min(100, Math.round((status.totalDiskBytes / STORAGE_METER_SOFT_CAP_BYTES) * 100))
+        )
 
-  const isTinyLidInstalled = status.hasTinyLid || installedSet.has(TINYLID_ID)
-  const isTinyLidDownloading = isPackDownloading(TINYLID_ID)
-  const tinyLidProgress = progressByPack[TINYLID_ID]
-  const tinyLidBytes = tinyLidPack?.gzipBytes ?? TINYLID_FALLBACK_GZIP_BYTES
-  const tinyLidMetrics = getProgressMetrics(tinyLidProgress, tinyLidBytes)
-  const tinyLidError =
-    errorByPack[TINYLID_ID] ??
-    (tinyLidProgress?.phase === 'error' ? tinyLidProgress.error ?? null : null)
+  const isAutoSwitchLive =
+    settings.autoDetectLanguage && status.ready && activeCandidateLanguageCount >= 2
 
   return (
-    <div data-testid="models-page" className="mx-auto flex w-full max-w-[740px] flex-col gap-5 pb-8">
+    <div data-testid="models-page" className="mx-auto flex w-full max-w-[840px] flex-col gap-6 pb-10">
       {/* Page Header */}
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-sans text-[26px] leading-[1.15] font-semibold tracking-wide text-foreground">
-            Models &amp; Languages
-          </h1>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">
-            Manage on-device TinyASR language packs and spoken language detection. Every weight is
-            SHA-256 verified and stored locally.
-          </p>
-        </div>
-
-        <span className="font-mono text-[11px] text-[var(--ink-tertiary)] tabular-nums">
-          Apache-2.0 · Zero Cloud
-        </span>
+      <header>
+        <h1 className="font-sans text-[26px] leading-[1.15] font-bold tracking-tight text-foreground">
+          Languages
+        </h1>
+        <p className="mt-1.5 text-[14px] leading-[1.5] font-medium text-muted-foreground">
+          Pick your primary and secondary languages. PitchFlow downloads what you need and
+          switches automatically as you speak.
+        </p>
       </header>
 
-      {/* Top Local Storage Meter Card */}
+      {/* Active Languages & Auto-Switching Card */}
       <Card
         data-testid="models-storage-card"
-        className="gap-0 overflow-hidden rounded-xl border border-border bg-card px-4 py-3.5 shadow-none"
+        className="gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 shadow-none"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-4 px-5 py-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground">
-              <HardDrive className="size-4" aria-hidden="true" />
-            </div>
-            <div>
-              <div
-                data-testid="models-storage-used"
-                className="font-mono text-[13px] font-medium text-foreground tabular-nums"
-              >
-                {`${formatBytes(status.totalDiskBytes)} used · 100% Local`}
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11.5px] text-muted-foreground">
-                <span className="tabular-nums">
-                  {installedAsrCount} {installedAsrCount === 1 ? 'language pack' : 'language packs'}{' '}
-                  installed
-                </span>
-                <span aria-hidden="true" className="text-[var(--border-strong)]">
-                  ·
-                </span>
-                <span className="font-mono text-[11px] uppercase tabular-nums">
-                  Primary: {settings.primaryLanguage}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <Badge
-            variant="outline"
-            data-testid="models-core-status"
-            className={cn(
-              'h-6 gap-1.5 rounded-full px-2.5 font-mono text-[10.5px] font-medium',
-              status.coreReady
-                ? 'border-[var(--success)]/30 bg-[var(--success)]/10 text-[var(--success)]'
-                : 'border-[var(--warning)]/35 bg-[var(--warning)]/10 text-[var(--warning)]'
-            )}
-          >
-            {status.coreReady ? (
-              <ShieldCheck className="size-3" aria-hidden="true" />
-            ) : (
-              <AlertCircle className="size-3" aria-hidden="true" />
-            )}
-            <span>{status.coreReady ? 'VAD + TinyPar Verified' : 'Setup Needed'}</span>
-          </Badge>
-        </div>
-
-        <div className="mt-3.5 flex items-center gap-3">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
-            <div
-              className="h-full rounded-full bg-[var(--brand)] transition-[width] duration-300"
-              style={{ width: `${storageMeterPercent}%` }}
-            />
-          </div>
-          <span className="shrink-0 font-mono text-[10.5px] text-[var(--ink-tertiary)] tabular-nums">
-            {installedAsrCount}/{asrPacks.length} ASR · {isTinyLidInstalled ? 'TinyLID On Disk' : 'TinyLID Optional'}
-          </span>
-        </div>
-      </Card>
-
-      {/* TinyLID Auto-Language Detection Card */}
-      <Card
-        data-testid="models-tinylid-card"
-        className="gap-0 overflow-hidden rounded-xl border border-border bg-card px-4 py-3.5 shadow-none"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-[var(--brand)]">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-[var(--brand)] text-[var(--brand-foreground)]">
               <Sparkles className="size-4" aria-hidden="true" />
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[13.5px] font-semibold tracking-wide text-foreground">
-                  TinyLID Auto-Language Detection
-                </h2>
-                <span className="font-mono text-[11px] text-[var(--ink-tertiary)] tabular-nums">
-                  {formatBytes(tinyLidBytes)}
-                </span>
-                {isTinyLidInstalled && (
-                  <Badge
-                    variant="outline"
-                    className="h-5 gap-1 border-[var(--success)]/30 bg-[var(--success)]/10 px-1.5 font-mono text-[10px] font-medium text-[var(--success)]"
-                  >
-                    <CheckCircle2 className="size-2.5" aria-hidden="true" />
-                    <span>Installed</span>
-                  </Badge>
-                )}
-              </div>
-              <p className="mt-0.5 text-[12px] leading-[1.45] text-muted-foreground">
-                {tinyLidPack?.description ??
-                  '78-language spoken language identification for automatic language switching across installed packs.'}
+            <div>
+              <h2 className="text-[15px] font-semibold text-foreground">
+                Your Speaking Languages
+              </h2>
+              <p className="text-[13px] font-medium text-muted-foreground">
+                Choosing a new language automatically downloads its voice pack.
               </p>
             </div>
           </div>
 
-          {!isTinyLidInstalled && !isTinyLidDownloading && (
-            <Button
-              type="button"
-              size="sm"
-              data-testid="tinylid-download-button"
-              onClick={() => void handleDownload(TINYLID_ID)}
-              className="h-8 shrink-0 gap-1.5 rounded-md bg-[var(--brand)] px-3 text-[12px] font-medium text-[var(--brand-foreground)] hover:bg-[var(--brand-hover)]"
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              <span>Download TinyLID ({formatBytes(tinyLidBytes)})</span>
-            </Button>
-          )}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {/* Primary Language Picker */}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="models-primary-lang"
+                className="text-[13px] font-semibold text-foreground"
+              >
+                Primary Language
+              </label>
+              <Select
+                value={primaryBase}
+                onValueChange={(value) => {
+                  void handlePrimaryLanguageChange(value)
+                }}
+              >
+                <SelectTrigger
+                  id="models-primary-lang"
+                  data-testid="models-primary-language-select"
+                  className="h-10 w-full rounded-xl border-border bg-background text-[14px] font-medium shadow-none"
+                >
+                  <SelectValue placeholder="Select primary language" />
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-72">
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <SelectItem
+                      key={lang.code}
+                      value={lang.code}
+                      className="text-[14px] font-medium"
+                    >
+                      {lang.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Secondary Language Picker */}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="models-secondary-lang"
+                className="text-[13px] font-semibold text-foreground"
+              >
+                Secondary Language{' '}
+                <span className="font-medium text-muted-foreground">(Optional)</span>
+              </label>
+              <Select
+                value={secondaryBase ?? NO_SECONDARY_VALUE}
+                onValueChange={(value) => {
+                  void handleSecondaryLanguageChange(value)
+                }}
+              >
+                <SelectTrigger
+                  id="models-secondary-lang"
+                  data-testid="models-secondary-language-select"
+                  className="h-10 w-full rounded-xl border-border bg-background text-[14px] font-medium shadow-none"
+                >
+                  <SelectValue placeholder="None (single language)" />
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-72">
+                  <SelectItem
+                    value={NO_SECONDARY_VALUE}
+                    className="text-[14px] font-medium text-muted-foreground"
+                  >
+                    None
+                  </SelectItem>
+                  {secondaryOptions.map((lang) => (
+                    <SelectItem
+                      key={lang.code}
+                      value={lang.code}
+                      className="text-[14px] font-medium"
+                    >
+                      {lang.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </div>
 
-        {isTinyLidDownloading && (
-          <div className="mt-3.5 flex flex-col gap-2 rounded-lg border border-border/80 bg-background/70 px-3 py-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[12px] font-medium text-foreground">
-                {tinyLidMetrics.phaseText} TinyLID…
+        <Separator />
+
+        {/* Automatic Language Switching Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <label htmlFor="auto-detect-language-switch" className="min-w-[220px] flex-1 cursor-pointer">
+            <span className="block text-[14px] font-semibold text-foreground">
+              Automatic Language Switching
+            </span>
+            <span className="mt-0.5 block text-[13px] leading-[1.45] font-medium text-muted-foreground">
+              {activeCandidateLanguageCount >= 2
+                ? `Automatically detects and switches between ${getLanguageName(primaryBase)}${
+                    secondaryBase ? `, ${getLanguageName(secondaryBase)},` : ''
+                  } and any other language packs you download below.`
+                : 'Pick a secondary language above or download another pack below to switch languages automatically.'}
+            </span>
+          </label>
+
+          <div className="flex shrink-0 items-center gap-3">
+            {isAutoSwitchLive && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-solid)] px-3 py-1 text-[12px] font-semibold text-[var(--success-foreground)]">
+                <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                Auto-Switch Active
               </span>
-              <span className="font-mono text-[11.5px] font-medium text-[var(--brand)] tabular-nums">
-                {tinyLidMetrics.percent}%
-              </span>
-            </div>
-            <Progress
-              value={tinyLidMetrics.percent}
-              className="h-1.5 bg-[var(--brand-soft)] [&>[data-slot=progress-indicator]]:bg-[var(--brand)]"
+            )}
+            <Switch
+              id="auto-detect-language-switch"
+              data-testid="tinylid-autodetect-switch"
+              checked={settings.autoDetectLanguage}
+              onCheckedChange={handleToggleAutoDetect}
+              aria-label="Automatic Language Switching"
             />
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                {tinyLidMetrics.downloadedText} / {tinyLidMetrics.totalText}
-                {tinyLidMetrics.speedText ? ` · ${tinyLidMetrics.speedText}` : ''}
-              </span>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={Boolean(cancellingIds[TINYLID_ID])}
-                onClick={() => void handleCancel(TINYLID_ID)}
-                className="h-6 gap-1 border-border px-2 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* Storage Summary Footer */}
+        <div className="flex flex-col gap-3 bg-muted/45 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <HardDrive className="size-4 text-muted-foreground" aria-hidden="true" />
+              <span
+                data-testid="models-storage-used"
+                className="text-[13.5px] font-semibold text-foreground tabular-nums"
               >
-                <X className="size-3" aria-hidden="true" />
-                <span>{cancellingIds[TINYLID_ID] ? 'Cancelling…' : 'Cancel'}</span>
-              </Button>
+                {`${formatBytes(status.totalDiskBytes)} stored on your Mac · ${installedAsrCount} ${
+                  installedAsrCount === 1 ? 'pack' : 'packs'
+                } installed`}
+              </span>
             </div>
+
+            <span
+              data-testid="models-core-status"
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold',
+                status.ready
+                  ? 'bg-[var(--success-solid)] text-[var(--success-foreground)]'
+                  : 'bg-[var(--warning-solid)] text-[var(--warning-foreground)]'
+              )}
+            >
+              {status.ready ? (
+                <ShieldCheck className="size-3.5" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="size-3.5" aria-hidden="true" />
+              )}
+              <span>{status.ready ? 'Ready Offline' : 'Download a Language'}</span>
+            </span>
           </div>
-        )}
 
-        {isTinyLidInstalled && !isTinyLidDownloading && (
-          <>
-            <Separator className="my-3 bg-border" />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <label
-                  htmlFor="auto-detect-language-switch"
-                  className="cursor-pointer text-[12.5px] font-medium text-foreground"
-                >
-                  Auto-Detect Spoken Language
-                </label>
-                {installedAsrCount < 2 ? (
-                  <p className="text-[11.5px] text-[var(--warning)]">
-                    Download at least 2 language packs below so PitchFlow can switch automatically.
-                  </p>
-                ) : (
-                  <p className="text-[11.5px] text-muted-foreground">
-                    Automatically identifies spoken language across your {installedAsrCount}{' '}
-                    installed packs.
-                  </p>
-                )}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-3">
-                <Switch
-                  id="auto-detect-language-switch"
-                  data-testid="tinylid-autodetect-switch"
-                  checked={settings.autoDetectLanguage}
-                  onCheckedChange={handleToggleAutoDetect}
-                />
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  data-testid="tinylid-remove-button"
-                  disabled={Boolean(removingIds[TINYLID_ID])}
-                  onClick={() => {
-                    if (tinyLidPack) {
-                      void handleRemove(tinyLidPack)
-                    }
-                  }}
-                  className="h-7 gap-1 px-2 text-[11.5px] text-muted-foreground hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"
-                >
-                  <Trash2 className="size-3" aria-hidden="true" />
-                  <span>{removingIds[TINYLID_ID] ? 'Removing…' : 'Remove'}</span>
-                </Button>
-              </div>
-            </div>
-          </>
-        )}
-
-        {tinyLidError && (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/8 px-3 py-2 text-[11.5px] text-[var(--danger)]">
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>{tinyLidError}</span>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[var(--brand)] to-[var(--brand-hover)] transition-[width] duration-300"
+              style={{ width: `${storageMeterPercent}%` }}
+            />
           </div>
-        )}
+        </div>
       </Card>
 
-      {/* Searchable All-38 TinyASR Language Packs List */}
-      <section aria-label="TinyASR Language Packs" className="flex flex-col gap-3">
+      {/* Searchable All-38 Language Packs List */}
+      <section aria-label="All Language Packs" className="flex flex-col gap-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Globe className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            <h2 className="text-[13px] font-semibold tracking-wide text-foreground">
-              TinyASR Language Packs
-            </h2>
+            <Globe className="size-4 text-muted-foreground" aria-hidden="true" />
+            <h2 className="text-[16px] font-semibold text-foreground">All Language Packs</h2>
           </div>
 
-          <Badge
-            variant="outline"
+          <span
             data-testid="models-pack-count"
-            className="h-5.5 rounded-full border-border bg-card px-2.5 font-mono text-[10.5px] font-normal text-muted-foreground tabular-nums"
+            className="inline-flex items-center rounded-full bg-[var(--badge-neutral-bg)] px-3 py-1 text-[12px] font-semibold text-[var(--badge-neutral-fg)] tabular-nums"
           >
             Showing {sortedFilteredPacks.length} of {asrPacks.length} packs
-          </Badge>
+          </span>
         </div>
 
         <div className="relative">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -566,39 +649,37 @@ export function ModelsPage(): JSX.Element {
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             data-testid="models-search-input"
-            placeholder="Search language, pack, or ISO code (e.g. Hindi, hi, ja, Spanish, en)…"
-            aria-label="Search TinyASR language packs"
-            className="h-9 rounded-lg border-border bg-card pr-8 pl-8.5 text-[12.5px] shadow-none placeholder:text-[var(--ink-tertiary)]"
+            placeholder="Search any language (e.g. Hindi, Spanish, Japanese, French)…"
+            aria-label="Search language packs"
+            className="h-10 rounded-xl border-border bg-card pr-9 pl-10 text-[14px] font-medium shadow-none placeholder:text-muted-foreground/80"
           />
           {searchQuery.length > 0 && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear language pack search"
-              className="absolute top-1/2 right-2.5 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-[var(--ink-tertiary)] transition-colors hover:bg-secondary hover:text-foreground"
+              className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <Card className="gap-0 overflow-hidden rounded-xl border border-border bg-card py-0 shadow-none">
+        <Card className="gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 shadow-none">
           {sortedFilteredPacks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-              <p className="text-[13px] font-medium text-foreground">
+            <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-12 text-center">
+              <p className="text-[15px] font-semibold text-foreground">
                 No language packs match &ldquo;{searchQuery.trim()}&rdquo;
               </p>
-              <p className="text-[12px] text-muted-foreground">
-                Try a language name or ISO code such as <span className="font-mono">en</span>,{' '}
-                <span className="font-mono">hi</span>, <span className="font-mono">ja</span>, or{' '}
-                <span className="font-mono">es</span>.
+              <p className="text-[13.5px] font-medium text-muted-foreground">
+                Try searching for English, Hindi, Spanish, French, or Japanese.
               </p>
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
+                size="sm"
                 onClick={() => setSearchQuery('')}
-                className="mt-1 h-7 border-border px-2.5 text-[11.5px]"
+                className="mt-1 h-9 rounded-xl border-border px-4 text-[13px] font-semibold"
               >
                 Clear search
               </Button>
@@ -609,6 +690,10 @@ export function ModelsPage(): JSX.Element {
                 const isInstalled = installedSet.has(pack.id)
                 const isDownloading = isPackDownloading(pack.id)
                 const isPrimary = isInstalled && packIncludesLanguage(pack, settings.primaryLanguage)
+                const isSecondary =
+                  isInstalled &&
+                  !isPrimary &&
+                  packIncludesLanguage(pack, settings.secondaryLanguage)
                 const isRemoving = Boolean(removingIds[pack.id])
                 const isCancelling = Boolean(cancellingIds[pack.id])
                 const packProgress = progressByPack[pack.id]
@@ -616,6 +701,7 @@ export function ModelsPage(): JSX.Element {
                 const packError =
                   errorByPack[pack.id] ??
                   (packProgress?.phase === 'error' ? packProgress.error ?? null : null)
+                const uniqueLangs = getUniqueBaseLanguageCodes(pack.languages)
 
                 return (
                   <li
@@ -623,124 +709,120 @@ export function ModelsPage(): JSX.Element {
                     data-testid="model-pack-row"
                     data-pack-id={pack.id}
                     className={cn(
-                      'flex flex-col gap-2.5 px-4 py-3 transition-colors duration-150',
-                      isPrimary ? 'bg-[var(--brand-soft)]/30' : 'hover:bg-secondary/45'
+                      'flex flex-col gap-3 px-5 py-4 transition-colors duration-150',
+                      isPrimary ? 'bg-[var(--brand-soft)]/50' : 'hover:bg-secondary/45'
                     )}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[13px] font-medium tracking-wide text-foreground">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-[15px] font-semibold text-foreground">
                             {pack.label}
                           </span>
-                          {pack.isDefaultPack && (
-                            <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[9.5px] font-medium tracking-wide text-muted-foreground uppercase">
-                              Default
-                            </span>
-                          )}
-                          <span className="font-mono text-[11px] text-[var(--ink-tertiary)] tabular-nums">
+                          <span className="text-[13px] font-medium text-muted-foreground tabular-nums">
                             {formatBytes(pack.gzipBytes)}
                           </span>
                         </div>
 
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          {pack.languages.map((code) => (
-                            <span
-                              key={code}
-                              className={cn(
-                                'inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none',
-                                isPrimary && code.toLowerCase() === settings.primaryLanguage.toLowerCase()
-                                  ? 'border-[var(--brand)]/35 bg-[var(--brand-soft)] font-medium text-[var(--brand)]'
-                                  : 'border-border bg-background text-muted-foreground'
-                              )}
-                            >
-                              {code}
-                            </span>
-                          ))}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {uniqueLangs.map((code) => {
+                            const isSelectedLang =
+                              (isPrimary && code === primaryBase) ||
+                              (isInstalled && secondaryBase !== null && code === secondaryBase)
+                            return (
+                              <span
+                                key={code}
+                                className={cn(
+                                  'inline-flex items-center rounded-md px-2 py-0.5 text-[12px] font-semibold',
+                                  isSelectedLang
+                                    ? 'bg-[var(--brand)] text-[var(--brand-foreground)]'
+                                    : 'bg-[var(--badge-neutral-bg)] text-[var(--badge-neutral-fg)]'
+                                )}
+                              >
+                                {getLanguageName(code)}
+                              </span>
+                            )
+                          })}
                         </div>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
                         {isDownloading ? (
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex w-36 flex-col gap-1">
-                              <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] tabular-nums">
+                          <div className="flex items-center gap-3">
+                            <div className="flex w-40 flex-col gap-1.5">
+                              <div className="flex items-center justify-between gap-2 text-[12px] font-semibold tabular-nums">
                                 <span className="truncate text-muted-foreground">
                                   {metrics.speedText ?? metrics.phaseText}
                                 </span>
-                                <span className="font-medium text-[var(--brand)]">
-                                  {metrics.percent}%
-                                </span>
+                                <span className="text-[var(--brand)]">{metrics.percent}%</span>
                               </div>
                               <Progress
                                 value={metrics.percent}
-                                className="h-1.5 bg-[var(--brand-soft)] [&>[data-slot=progress-indicator]]:bg-[var(--brand)]"
+                                className="h-2 bg-[var(--brand-soft)] [&>[data-slot=progress-indicator]]:bg-[var(--brand)]"
                               />
                             </div>
                             <Button
                               type="button"
-                              size="xs"
+                              size="sm"
                               variant="outline"
                               disabled={isCancelling}
                               onClick={() => void handleCancel(pack.id)}
-                              className="h-7 gap-1 border-border px-2 text-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                              className="h-8 gap-1 rounded-lg border-border px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
                             >
-                              <X className="size-3" aria-hidden="true" />
+                              <X className="size-3.5" aria-hidden="true" />
                               <span>{isCancelling ? 'Cancelling…' : 'Cancel'}</span>
                             </Button>
                           </div>
                         ) : isInstalled ? (
                           <>
-                            <Badge
-                              variant="outline"
-                              className="h-6 gap-1 border-[var(--success)]/30 bg-[var(--success)]/10 px-2 font-mono text-[10.5px] font-medium text-[var(--success)]"
-                            >
-                              <CheckCircle2 className="size-3" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-solid)] px-2.5 py-1 text-[12px] font-semibold text-[var(--success-foreground)]">
+                              <CheckCircle2 className="size-3.5" aria-hidden="true" />
                               <span>Installed</span>
-                            </Badge>
+                            </span>
 
                             {isPrimary ? (
-                              <Badge
-                                variant="outline"
-                                className="h-6 gap-1 border-[var(--brand)]/30 bg-[var(--brand-soft)] px-2 font-mono text-[10.5px] font-medium text-[var(--brand)]"
-                              >
-                                <Star className="size-2.5 fill-current" aria-hidden="true" />
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand)] px-2.5 py-1 text-[12px] font-semibold text-[var(--brand-foreground)]">
+                                <Star className="size-3 fill-current" aria-hidden="true" />
                                 <span>Primary</span>
-                              </Badge>
+                              </span>
+                            ) : isSecondary ? (
+                              <span className="inline-flex items-center rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-1 text-[12px] font-semibold text-[var(--badge-neutral-fg)]">
+                                Secondary
+                              </span>
                             ) : (
                               <Button
                                 type="button"
-                                size="xs"
+                                size="sm"
                                 variant="outline"
                                 onClick={() => void handleSetPrimary(pack)}
-                                className="h-7 border-border bg-background px-2.5 text-[11.5px] text-foreground hover:bg-secondary"
+                                className="h-8 rounded-lg border-border bg-background px-3 text-[12.5px] font-semibold text-foreground hover:bg-secondary"
                               >
-                                Set Primary
+                                Make Primary
                               </Button>
                             )}
 
                             <Button
                               type="button"
-                              size="xs"
+                              size="sm"
                               variant="ghost"
                               disabled={isRemoving}
                               onClick={() => void handleRemove(pack)}
                               aria-label={`Delete ${pack.label}`}
-                              className="h-7 gap-1 px-2 text-[11.5px] text-muted-foreground hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"
+                              className="h-8 gap-1 rounded-lg px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-[var(--danger-solid)] hover:text-[var(--danger-foreground)]"
                             >
-                              <Trash2 className="size-3" aria-hidden="true" />
+                              <Trash2 className="size-3.5" aria-hidden="true" />
                               <span>{isRemoving ? 'Deleting…' : 'Delete'}</span>
                             </Button>
                           </>
                         ) : (
                           <Button
                             type="button"
-                            size="xs"
+                            size="sm"
                             variant="outline"
                             onClick={() => void handleDownload(pack.id)}
-                            className="h-7 gap-1.5 border-[var(--border-strong)] bg-background px-2.5 text-[11.5px] font-medium text-foreground hover:border-[var(--brand)]/50 hover:bg-[var(--brand-soft)] hover:text-[var(--brand)]"
+                            className="h-8 gap-1.5 rounded-lg border-[var(--border-strong)] bg-background px-3.5 text-[13px] font-semibold text-foreground hover:border-[var(--brand)] hover:bg-[var(--brand)] hover:text-[var(--brand-foreground)]"
                           >
-                            <Download className="size-3" aria-hidden="true" />
+                            <Download className="size-3.5" aria-hidden="true" />
                             <span>Download</span>
                           </Button>
                         )}
@@ -748,8 +830,8 @@ export function ModelsPage(): JSX.Element {
                     </div>
 
                     {packError && (
-                      <div className="flex items-start gap-1.5 rounded-md border border-[var(--danger)]/30 bg-[var(--danger)]/8 px-2.5 py-1.5 text-[11px] text-[var(--danger)]">
-                        <AlertCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                      <div className="flex items-start gap-2 rounded-xl border-2 border-[var(--danger-solid)] bg-background px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]">
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                         <span>{packError}</span>
                       </div>
                     )}

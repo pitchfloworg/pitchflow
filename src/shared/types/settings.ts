@@ -14,6 +14,7 @@ export interface AppSettings {
   doubleTapHandsFree: boolean
   swallowTriggerKey: boolean
   primaryLanguage: string
+  secondaryLanguage: string | null
   autoDetectLanguage: boolean
   asrThreads: number
   asrBeamMode: AsrBeamMode
@@ -42,7 +43,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   doubleTapHandsFree: true,
   swallowTriggerKey: true,
   primaryLanguage: 'en',
-  autoDetectLanguage: false,
+  secondaryLanguage: null,
+  autoDetectLanguage: true,
   asrThreads: 4,
   asrBeamMode: 'accurate',
   pillPosition: 'caret',
