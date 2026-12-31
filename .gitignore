@@ -35,3 +35,8 @@ pnpm-debug.log*
 # Env
 .env
 .env.local
+
+# Planning docs
+PLAN.md
+plan.md
+
