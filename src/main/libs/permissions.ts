@@ -1,4 +1,5 @@
-import { shell, systemPreferences } from 'electron'
+import { execFile } from 'node:child_process'
+import { app, shell, systemPreferences } from 'electron'
 import type { PermissionsSnapshot } from '@shared/types/ipc'
 import type { KeyHookPermissionStatus } from '@shared/types/native'
 
@@ -6,6 +7,8 @@ type MicrophoneStatus = PermissionsSnapshot['microphone']
 
 const ACCESSIBILITY_SETTINGS_URL =
   'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'
+const PITCHFLOW_BUNDLE_ID = 'com.pitchflow.app'
+const TCCUTIL_TIMEOUT_MS = 2000
 
 const VALID_MICROPHONE_STATUSES: ReadonlySet<MicrophoneStatus> = new Set([
   'granted',
@@ -19,6 +22,18 @@ const normalizeMicrophoneStatus = (status: string): MicrophoneStatus =>
   VALID_MICROPHONE_STATUSES.has(status as MicrophoneStatus)
     ? (status as MicrophoneStatus)
     : 'unknown'
+
+const resetStaleAccessibilityTcc = (): Promise<void> =>
+  new Promise((resolve) => {
+    execFile(
+      '/usr/bin/tccutil',
+      ['reset', 'Accessibility', PITCHFLOW_BUNDLE_ID],
+      { timeout: TCCUTIL_TIMEOUT_MS },
+      () => {
+        resolve()
+      }
+    )
+  })
 
 export interface PermissionsService {
   getPermissionsSnapshot: () => Promise<PermissionsSnapshot>
@@ -67,10 +82,32 @@ export const requestMicrophonePermission = async (): Promise<boolean> => {
   return systemPreferences.askForMediaAccess('microphone')
 }
 
-export const openAccessibilitySettings = async (): Promise<void> => {
+export const openAccessibilitySettings = async (
+  checkNative?: () => Promise<KeyHookPermissionStatus>
+): Promise<void> => {
   if (process.platform !== 'darwin') {
     return
   }
+
+  const isPackaged = Boolean((app as { isPackaged?: boolean } | undefined)?.isPackaged)
+  if (isPackaged && process.env.PITCHFLOW_E2E !== '1') {
+    let trusted = systemPreferences.isTrustedAccessibilityClient(false)
+    if (checkNative) {
+      try {
+        const native = await checkNative()
+        trusted = native.accessibility
+      } catch {
+        // Keep Electron trust status fallback
+      }
+    }
+    if (!trusted) {
+      // Ad-hoc signed builds change CDHash on every release; macOS keeps stale rows toggled ON
+      // while rejecting them with "Failed to match existing code requirement". Purging the stale
+      // row before prompting ensures System Settings presents one clean toggle for the active build.
+      await resetStaleAccessibilityTcc()
+    }
+  }
+
   systemPreferences.isTrustedAccessibilityClient(true)
   await shell.openExternal(ACCESSIBILITY_SETTINGS_URL)
 }
@@ -80,5 +117,5 @@ export const createPermissionsService = (
 ): PermissionsService => ({
   getPermissionsSnapshot: () => getPermissionsSnapshot(checkNative),
   requestMicrophonePermission,
-  openAccessibilitySettings
+  openAccessibilitySettings: () => openAccessibilitySettings(checkNative)
 })

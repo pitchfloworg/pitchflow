@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { ArrowLeft, ArrowRight, Check, Keyboard, Mic, MicOff, Volume2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ExternalLink,
+  Keyboard,
+  Mic,
+  MicOff,
+  Volume2
+} from 'lucide-react'
 import type { KeyHookEvent } from '@shared/types/native'
 import type { HotkeyId } from '@shared/types/settings'
 import { KeycapBadge } from '@/components/brand/keycap-badge'
@@ -14,6 +24,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { startHotkeyTest, stopHotkeyTest } from '@/fetchers/system'
+import { usePermissions } from '@/hooks/use-permissions'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
 import { hotkeyDisplayLabel, hotkeyKeycapTokens } from '@/libs/formatters'
@@ -79,6 +90,11 @@ const buildMeterBars = (rms: number): number[] => {
 
 export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Element {
   const { settings, updateSetting } = useSettings()
+  const {
+    permissions,
+    isLoading: isPermissionsLoading,
+    openAccessibilitySettings
+  } = usePermissions({ pollMs: 1500 })
 
   const [audioInputs, setAudioInputs] = useState<AudioInputOption[]>([])
   const [isTestingMic, setIsTestingMic] = useState(false)
@@ -259,15 +275,24 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
     }
   }, [])
 
-  // DOM keyboard fallback tester so keycap testing works even without native tap permissions.
+  const accessibilityMissing = !isPermissionsLoading && !permissions.accessibility
+
+  // DOM keyboard fallback tester: only marks verified when macOS Accessibility is actually
+  // granted (or in browser-only preview without native bridge), so Step 4 never shows a false
+  // green "Verified ✓" while the native global CGEventTap is blocked by macOS TCC.
   useEffect(() => {
+    const canVerifyViaDom =
+      typeof window.pitchflow === 'undefined' || (!isPermissionsLoading && permissions.accessibility)
+
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (matchesDomHotkeyDown(event, settings.hotkey)) {
         if (settings.hotkey === 'option_space') {
           event.preventDefault()
         }
         setKeyPressed(true)
-        setHotkeyVerified(true)
+        if (canVerifyViaDom) {
+          setHotkeyVerified(true)
+        }
       }
     }
 
@@ -290,7 +315,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
       window.removeEventListener('keyup', handleKeyUp)
       window.removeEventListener('blur', handleBlur)
     }
-  }, [settings.hotkey])
+  }, [isPermissionsLoading, permissions.accessibility, settings.hotkey])
 
   const selectedMicValue = useMemo(() => {
     if (!settings.preferredMicDeviceId) {
@@ -506,6 +531,13 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                     <Check className="size-3" aria-hidden="true" />
                     Verified ✓
                   </Badge>
+                ) : accessibilityMissing ? (
+                  <Badge
+                    variant="outline"
+                    className="border-amber-500/35 bg-amber-500/12 font-mono text-[10px] text-amber-500"
+                  >
+                    Accessibility off
+                  </Badge>
                 ) : (
                   <Badge
                     variant="outline"
@@ -515,6 +547,31 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                   </Badge>
                 )}
               </div>
+
+              {accessibilityMissing && (
+                <div
+                  role="alert"
+                  data-testid="onboarding-hotkey-accessibility-warning"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-foreground">
+                    <AlertTriangle className="size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+                    <span className="truncate">
+                      Accessibility isn&apos;t active yet — global hotkeys are paused.
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => void openAccessibilitySettings()}
+                    className="h-6 shrink-0 gap-1 border-amber-500/40 bg-background/80 px-2 text-[10.5px] font-medium text-foreground hover:bg-background"
+                  >
+                    <ExternalLink className="size-2.5" aria-hidden="true" />
+                    Grant Access
+                  </Button>
+                </div>
+              )}
 
               {/* Tactile Keycap Stage */}
               <div className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-muted/50 px-4 py-2">
@@ -534,9 +591,11 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
                   ))}
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  {keyPressed
-                    ? 'Key detected — release when ready'
-                    : `Press ${hotkeyDisplayLabel(settings.hotkey)} now to verify`}
+                  {accessibilityMissing
+                    ? 'Grant Accessibility above, then press your trigger key to verify globally'
+                    : keyPressed
+                      ? 'Key detected — release when ready'
+                      : `Press ${hotkeyDisplayLabel(settings.hotkey)} now to verify`}
                 </p>
               </div>
 

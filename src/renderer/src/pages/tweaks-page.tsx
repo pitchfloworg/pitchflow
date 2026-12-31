@@ -380,8 +380,8 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
                   </span>
                   <span className="mt-0.5 block text-muted-foreground">
                     Global hotkeys and instant pasting are paused until macOS trusts this PitchFlow
-                    build. If PitchFlow is already listed from an earlier build, remove it (−) and
-                    re-add it (+).
+                    build. Click Open Accessibility to automatically clear any stale permission from
+                    an earlier build and toggle PitchFlow on.
                   </span>
                 </div>
               </div>

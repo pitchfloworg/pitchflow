@@ -159,8 +159,8 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
                 </div>
                 <p className="mt-0.5 text-[12px] leading-[1.45] text-muted-foreground">
                   Enables global hotkeys and automatic hands-free pasting directly into any app&apos;s
-                  text box (no manual ⌘V). If updating PitchFlow, remove (−) the old entry and add
-                  (+) again.
+                  text box (no manual ⌘V). Clicking Open Settings automatically refreshes stale
+                  entries from earlier builds.
                 </p>
               </div>
             </div>

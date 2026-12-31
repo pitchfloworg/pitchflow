@@ -13,9 +13,11 @@ const BASE_RESTART_DELAY_MS = 500
 const HEALTHY_RUN_RESET_MS = 5000
 const STOP_KILL_TIMEOUT_MS = 1000
 const CHECK_PERMISSIONS_TIMEOUT_MS = 3000
+const DEFAULT_PERMISSION_WATCH_MS = 2000
 
 export interface KeyHookBridgeOptions {
   binPath?: string
+  permissionWatchMs?: number
   onEvent?: (ev: KeyHookEvent) => void
   onError?: (err: Error) => void
 }
@@ -28,6 +30,7 @@ export interface KeyHookRecordingStateOptions {
 export interface KeyHookBridge {
   start: () => void
   stop: () => Promise<void>
+  restart: () => Promise<void>
   configure: (cfg: KeyHookConfig) => void
   setRecordingState: (isRecording: boolean, opts?: KeyHookRecordingStateOptions) => void
   checkPermissions: () => Promise<KeyHookPermissionStatus>
@@ -125,11 +128,17 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
     listeners.add(options.onEvent)
   }
 
+  const permissionWatchMs = options.permissionWatchMs ?? DEFAULT_PERMISSION_WATCH_MS
+
   let child: ChildProcessWithoutNullStreams | null = null
   let stopping = false
   let restartAttempts = 0
   let restartTimer: ReturnType<typeof setTimeout> | null = null
   let healthyTimer: ReturnType<typeof setTimeout> | null = null
+  let permissionWatchTimer: ReturnType<typeof setInterval> | null = null
+  let awaitingPermission = false
+  let permissionCheckInFlight = false
+  let restartingForPermission = false
   let lastConfig: KeyHookConfig | null = null
   let lastRecordingState = false
 
@@ -139,16 +148,10 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
     options.onError?.(err)
   }
 
-  const emitEvent = (ev: KeyHookEvent): void => {
-    if (ev.event === 'ready') {
-      restartAttempts = 0
-    }
-    for (const listener of listeners) {
-      try {
-        listener(ev)
-      } catch (err) {
-        emitError(err instanceof Error ? err : new Error(String(err)))
-      }
+  const stopPermissionWatch = (): void => {
+    if (permissionWatchTimer !== null) {
+      clearInterval(permissionWatchTimer)
+      permissionWatchTimer = null
     }
   }
 
@@ -161,6 +164,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
       clearTimeout(healthyTimer)
       healthyTimer = null
     }
+    stopPermissionWatch()
   }
 
   const sendCommand = (command: KeyHookCommand): boolean => {
@@ -173,6 +177,87 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
     } catch (err) {
       emitError(err instanceof Error ? err : new Error(String(err)))
       return false
+    }
+  }
+
+  const terminateChildProcess = (proc: ChildProcessWithoutNullStreams): Promise<void> => {
+    if (proc.exitCode !== null) {
+      if (child === proc) {
+        child = null
+      }
+      return Promise.resolve()
+    }
+
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(killTimer)
+        if (child === proc) {
+          child = null
+        }
+        resolve()
+      }
+
+      const killTimer = setTimeout(() => {
+        try {
+          proc.kill('SIGKILL')
+        } catch {
+          // Process already terminated.
+        }
+        finish()
+      }, STOP_KILL_TIMEOUT_MS)
+
+      proc.once('exit', finish)
+
+      try {
+        if (proc.stdin.writable) {
+          proc.stdin.write(`${JSON.stringify({ cmd: 'quit' })}\n`)
+          proc.stdin.end()
+        } else {
+          proc.kill('SIGTERM')
+        }
+      } catch {
+        try {
+          proc.kill('SIGTERM')
+        } catch {
+          finish()
+        }
+      }
+    })
+  }
+
+  const startPermissionWatch = (): void => {
+    if (stopping || permissionWatchTimer !== null || permissionWatchMs <= 0) {
+      return
+    }
+    permissionWatchTimer = setInterval(() => {
+      if (stopping || !awaitingPermission || permissionCheckInFlight || restartingForPermission) {
+        return
+      }
+      void checkPermissions()
+    }, permissionWatchMs)
+  }
+
+  const emitEvent = (ev: KeyHookEvent): void => {
+    if (ev.event === 'ready') {
+      restartAttempts = 0
+      awaitingPermission = false
+      stopPermissionWatch()
+    } else if (ev.event === 'permission_granted') {
+      awaitingPermission = false
+      stopPermissionWatch()
+    } else if (ev.event === 'permission_denied') {
+      awaitingPermission = true
+      startPermissionWatch()
+    }
+    for (const listener of listeners) {
+      try {
+        listener(ev)
+      } catch (err) {
+        emitError(err instanceof Error ? err : new Error(String(err)))
+      }
     }
   }
 
@@ -224,6 +309,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
 
     proc.stdout.setEncoding('utf8')
     proc.stdout.on('data', (chunk: string) => {
+      if (child !== proc) return
       stdoutBuffer += chunk
       let newlineIdx = stdoutBuffer.indexOf('\n')
       while (newlineIdx !== -1) {
@@ -248,26 +334,28 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
     })
 
     proc.on('error', (err) => {
-      if (child === proc) {
+      const wasCurrentChild = child === proc
+      if (wasCurrentChild) {
         child = null
+        clearTimers()
       }
-      clearTimers()
       emitError(err)
-      if (!stopping) {
+      if (!stopping && !restartingForPermission && wasCurrentChild) {
         scheduleRestart(null, null)
       }
     })
 
     proc.on('exit', (code, signal) => {
-      if (child === proc) {
+      const wasCurrentChild = child === proc
+      if (wasCurrentChild) {
         child = null
-      }
-      if (healthyTimer !== null) {
-        clearTimeout(healthyTimer)
-        healthyTimer = null
+        if (healthyTimer !== null) {
+          clearTimeout(healthyTimer)
+          healthyTimer = null
+        }
       }
 
-      if (stdoutBuffer.trim().length > 0) {
+      if (wasCurrentChild && stdoutBuffer.trim().length > 0) {
         const trailing = parseKeyHookEvent(stdoutBuffer)
         if (trailing) {
           emitEvent(trailing)
@@ -275,7 +363,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
         stdoutBuffer = ''
       }
 
-      if (!stopping && (code !== 0 || signal !== null)) {
+      if (!stopping && !restartingForPermission && wasCurrentChild && (code !== 0 || signal !== null)) {
         const detail = stderrBuffer.trim()
         if (detail.length > 0) {
           emitError(new Error(`pitchflow-key-hook stderr: ${detail}`))
@@ -299,6 +387,30 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
     }
   }
 
+  const restart = async (): Promise<void> => {
+    if (stopping || restartingForPermission) {
+      return
+    }
+    restartingForPermission = true
+    awaitingPermission = false
+    clearTimers()
+
+    const prevChild = child
+    child = null
+    try {
+      if (prevChild) {
+        await terminateChildProcess(prevChild)
+      }
+    } finally {
+      restartingForPermission = false
+    }
+
+    if (!stopping) {
+      restartAttempts = 0
+      spawnHelper()
+    }
+  }
+
   const start = (): void => {
     stopping = false
     if (restartTimer !== null) {
@@ -310,6 +422,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
 
   const stop = (): Promise<void> => {
     stopping = true
+    awaitingPermission = false
     clearTimers()
 
     const proc = child
@@ -318,42 +431,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
       return Promise.resolve()
     }
 
-    return new Promise((resolve) => {
-      let settled = false
-      const finish = (): void => {
-        if (settled) return
-        settled = true
-        clearTimeout(killTimer)
-        if (child === proc) {
-          child = null
-        }
-        resolve()
-      }
-
-      const killTimer = setTimeout(() => {
-        try {
-          proc.kill('SIGKILL')
-        } catch {
-          // Process already terminated.
-        }
-        finish()
-      }, STOP_KILL_TIMEOUT_MS)
-
-      proc.once('exit', finish)
-
-      try {
-        if (proc.stdin.writable) {
-          proc.stdin.write(`${JSON.stringify({ cmd: 'quit' })}\n`)
-          proc.stdin.end()
-        }
-      } catch {
-        try {
-          proc.kill('SIGTERM')
-        } catch {
-          finish()
-        }
-      }
-    })
+    return terminateChildProcess(proc)
   }
 
   const configure = (cfg: KeyHookConfig): void => {
@@ -378,15 +456,20 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
 
   const checkPermissions = (): Promise<KeyHookPermissionStatus> => {
     const binPath = resolveBinPath()
+    permissionCheckInFlight = true
+
     return new Promise((resolve) => {
       execFile(
         binPath,
         ['--check-only'],
         { timeout: CHECK_PERMISSIONS_TIMEOUT_MS, encoding: 'utf8' },
         (err, stdout) => {
+          permissionCheckInFlight = false
+          let status: KeyHookPermissionStatus = { accessibility: false, inputMonitoring: false }
+
           if (err) {
             emitError(err instanceof Error ? err : new Error(String(err)))
-            resolve({ accessibility: false, inputMonitoring: false })
+            resolve(status)
             return
           }
 
@@ -395,25 +478,27 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
             .map((l) => l.trim())
             .find((l) => l.length > 0)
 
-          if (!firstLine) {
-            resolve({ accessibility: false, inputMonitoring: false })
-            return
-          }
-
-          try {
-            const parsed: unknown = JSON.parse(firstLine)
-            if (isRecord(parsed)) {
-              resolve({
-                accessibility: Boolean(parsed.accessibility),
-                inputMonitoring: Boolean(parsed.inputMonitoring)
-              })
-              return
+          if (firstLine) {
+            try {
+              const parsed: unknown = JSON.parse(firstLine)
+              if (isRecord(parsed)) {
+                status = {
+                  accessibility: Boolean(parsed.accessibility),
+                  inputMonitoring: Boolean(parsed.inputMonitoring)
+                }
+              }
+            } catch (parseErr) {
+              emitError(parseErr instanceof Error ? parseErr : new Error(String(parseErr)))
             }
-          } catch (parseErr) {
-            emitError(parseErr instanceof Error ? parseErr : new Error(String(parseErr)))
           }
 
-          resolve({ accessibility: false, inputMonitoring: false })
+          // macOS caches AXIsProcessTrusted() per-process; when a helper started before
+          // Accessibility was granted, respawn it immediately once a fresh --check-only sees trust.
+          if (status.accessibility && awaitingPermission && !stopping && !restartingForPermission) {
+            void restart()
+          }
+
+          resolve(status)
         }
       )
     })
@@ -431,6 +516,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
   return {
     start,
     stop,
+    restart,
     configure,
     setRecordingState,
     checkPermissions,

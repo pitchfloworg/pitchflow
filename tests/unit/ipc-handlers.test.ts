@@ -39,6 +39,9 @@ const electronMock = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
+  app: {
+    isPackaged: false
+  },
   systemPreferences: {
     getMediaAccessStatus: electronMock.getMediaAccessStatus,
     isTrustedAccessibilityClient: electronMock.isTrustedAccessibilityClient,

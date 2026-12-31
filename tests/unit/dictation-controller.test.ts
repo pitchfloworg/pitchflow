@@ -153,6 +153,7 @@ const createHarness = (): TestHarness => {
   const keyHook: KeyHookBridge = {
     start: vi.fn(),
     stop: vi.fn(async () => undefined),
+    restart: vi.fn(async () => undefined),
     configure: vi.fn(),
     setRecordingState,
     checkPermissions: vi.fn(async () => ({ accessibility: true, inputMonitoring: false })),

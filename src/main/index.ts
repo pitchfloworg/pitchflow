@@ -226,7 +226,10 @@ const bootstrap = (): void => {
     keyHookBridge.onEvent((ev) => {
       if (ev.event === 'permission_denied' && dictationCtrl.getPhase() === 'idle') {
         trayCtrl.setStatusLabel('Grant Accessibility…')
-      } else if (ev.event === 'permission_granted' && dictationCtrl.getPhase() === 'idle') {
+      } else if (
+        (ev.event === 'permission_granted' || ev.event === 'ready') &&
+        dictationCtrl.getPhase() === 'idle'
+      ) {
         trayCtrl.setStatusLabel('Ready')
       }
     })
