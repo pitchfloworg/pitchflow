@@ -20,11 +20,15 @@ const adHocSign = async (context) => {
   // Clear any Finder/quarantine extended attributes before signing.
   execFileSync('xattr', ['-cr', appPath], { stdio: 'inherit' })
 
-  // Sign bundled Swift native helpers individually first.
+  // Sign bundled Swift native helpers individually first with explicit identifiers
+  // so macOS Sequoia TCC never logs "no signing identifier (-67062)" for spawned helpers.
   if (existsSync(binDir)) {
     for (const entry of readdirSync(binDir)) {
       const binPath = join(binDir, entry)
-      execFileSync('codesign', ['--force', '--sign', '-', binPath], { stdio: 'inherit' })
+      const helperId = `com.pitchflow.app.${entry}`
+      execFileSync('codesign', ['--force', '--sign', '-', '--identifier', helperId, binPath], {
+        stdio: 'inherit'
+      })
     }
   }
 

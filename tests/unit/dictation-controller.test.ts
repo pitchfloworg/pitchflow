@@ -580,7 +580,10 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
       audioMs: 1100
     })
 
-    expect(h.mocks.injectText).toHaveBeenCalledWith('Ship on Thursday', { mode: 'auto' })
+    expect(h.mocks.injectText).toHaveBeenCalledWith('Ship on Thursday', {
+      mode: 'auto',
+      targetPid: 4242
+    })
     expect(h.db.dictations.list().total).toBe(1)
 
     // 2. Within 15s in the same app: "Scratch that, ship on Friday" -> rollback 16 chars + inject replacement + flash undone: true
@@ -594,7 +597,10 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
 
     expect(h.mocks.rollback).toHaveBeenCalledTimes(1)
     expect(h.mocks.rollback).toHaveBeenCalledWith('Ship on Thursday'.length)
-    expect(h.mocks.injectText).toHaveBeenLastCalledWith('ship on Friday', { mode: 'auto' })
+    expect(h.mocks.injectText).toHaveBeenLastCalledWith('ship on Friday', {
+      mode: 'auto',
+      targetPid: 4242
+    })
 
     const replacePill = h.pillStates[h.pillStates.length - 1]
     expect(replacePill.status).toBe('injected')
@@ -637,7 +643,10 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     })
 
     expect(h.mocks.rollback).toHaveBeenCalledTimes(2)
-    expect(h.mocks.injectText).toHaveBeenLastCalledWith('Scratch that', { mode: 'auto' })
+    expect(h.mocks.injectText).toHaveBeenLastCalledWith('Scratch that', {
+      mode: 'auto',
+      targetPid: 4242
+    })
     expect(h.pillStates[h.pillStates.length - 1].undone).toBeUndefined()
   })
 
@@ -667,7 +676,10 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
       audioMs: 1500
     })
 
-    expect(h.mocks.injectText).toHaveBeenLastCalledWith('userProfile ()', { mode: 'auto' })
+    expect(h.mocks.injectText).toHaveBeenLastCalledWith('userProfile ()', {
+      mode: 'auto',
+      targetPid: 8888
+    })
     const ideRecord = h.db.dictations.list().items[0]
     expect(ideRecord.code_speak_used).toBe(1)
     expect(ideRecord.app_bundle_id).toBe('com.microsoft.VSCode')
@@ -790,7 +802,8 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
 
     // Text is injected IMMEDIATELY before the 110ms pill processing floor finishes
     expect(h.mocks.injectText).toHaveBeenCalledWith('Hands free stays open smoothly', {
-      mode: 'auto'
+      mode: 'auto',
+      targetPid: 4242
     })
     expect(h.pillStates.some((s) => s.status === 'injected')).toBe(false)
 
@@ -815,5 +828,43 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     expect(h.mocks.cancelSession).toHaveBeenCalledWith(sessionId)
     expect(h.pillStates.some((s) => s.status === 'error')).toBe(false)
     expect(h.pillStates[h.pillStates.length - 1].status).toBe('idle')
+  })
+
+  it('7.8 Late AX context capture preserves targetPid for automatic injection when getContext exceeds 120ms budget', async () => {
+    const h = createHarness()
+
+    const deferred: { resolve: ((ctx: PasteContext) => void) | null } = { resolve: null }
+    h.mocks.getContext.mockImplementationOnce(
+      () =>
+        new Promise<PasteContext>((resolve) => {
+          deferred.resolve = resolve
+        })
+    )
+
+    h.emitKeyEvent({ event: 'hotkey_down', hotkey: 'fn', ts: Date.now() })
+    // Exceed 120ms pill-positioning budget so dictation starts promptly
+    await vi.advanceTimersByTimeAsync(150)
+    await flushMicrotasks()
+    expect(h.startedSessions.length).toBe(1)
+    const sessionId = h.startedSessions[0].sessionId
+
+    // Slow Chrome AX wakeup resolves 80ms later while user is still speaking
+    deferred.resolve?.({
+      ...DEFAULT_CONTEXT,
+      app: { bundleId: 'com.google.Chrome', name: 'Google Chrome', pid: 7777 }
+    })
+    await flushMicrotasks()
+
+    await finishWithFinal(h, sessionId, {
+      text: 'Inject straight into Chrome',
+      inferenceMs: 82,
+      audioMs: 1400
+    })
+
+    expect(h.mocks.injectText).toHaveBeenLastCalledWith('Inject straight into Chrome', {
+      mode: 'auto',
+      targetPid: 7777
+    })
+    expect(h.db.dictations.list().items[0].app_name).toBe('Google Chrome')
   })
 })

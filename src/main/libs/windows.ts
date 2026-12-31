@@ -98,7 +98,7 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
       fullscreenable: false,
       skipTaskbar: true,
       focusable: false,
-      acceptFirstMouse: false,
+      acceptFirstMouse: true,
       type: 'panel',
       webPreferences: {
         preload: join(__dirname, '../preload/pill.js'),

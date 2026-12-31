@@ -29,6 +29,7 @@ export interface PasteInjectOptions {
   restoreDelayMs?: number
   typeThreshold?: number
   keyDelayUs?: number
+  targetPid?: number
 }
 
 export interface PasteBridge {
@@ -200,6 +201,9 @@ export function createPasteBridge(options: PasteBridgeOptions = {}): PasteBridge
     }
     if (typeof opts.keyDelayUs === 'number' && Number.isFinite(opts.keyDelayUs)) {
       args.push('--key-delay-us', String(Math.max(0, Math.round(opts.keyDelayUs))))
+    }
+    if (typeof opts.targetPid === 'number' && Number.isFinite(opts.targetPid) && opts.targetPid > 0) {
+      args.push('--target-pid', String(Math.round(opts.targetPid)))
     }
 
     return new Promise((resolve) => {

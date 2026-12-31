@@ -164,7 +164,8 @@ const buildAutoDetectMaps = (
 
 const fetchContextWithBudget = (
   pasteBridge: PasteBridge,
-  budgetMs: number
+  budgetMs: number,
+  onLateContext?: (ctx: PasteContext) => void
 ): Promise<PasteContext | null> =>
   new Promise((resolve) => {
     let settled = false
@@ -177,7 +178,10 @@ const fetchContextWithBudget = (
     pasteBridge
       .getContext({ wakeElectron: true })
       .then((ctx) => {
-        if (settled) return
+        if (settled) {
+          onLateContext?.(ctx)
+          return
+        }
         settled = true
         clearTimeout(timer)
         resolve(ctx)
@@ -260,7 +264,8 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
 
   const injectTextSmart = async (
     text: string,
-    mode: AppSettings['injectMode']
+    mode: AppSettings['injectMode'],
+    targetPid?: number | null
   ): Promise<PasteInjectResult> => {
     const dashboard = windowManager.getDashboardWindow()
     if (dashboard && !dashboard.isDestroyed() && dashboard.isFocused()) {
@@ -276,7 +281,14 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         // Fall back to native paste helper if Electron webContents.insertText fails
       }
     }
-    return pasteBridge.injectText(text, { mode })
+    const safeTargetPid =
+      typeof targetPid === 'number' && targetPid > 0 && targetPid !== process.pid
+        ? targetPid
+        : undefined
+    return pasteBridge.injectText(
+      text,
+      safeTargetPid !== undefined ? { mode, targetPid: safeTargetPid } : { mode }
+    )
   }
 
   const positionPillAtBottomCenter = (): void => {
@@ -503,7 +515,11 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       soundChimes: settings.soundChimes
     })
 
-    const ctx = await fetchContextWithBudget(pasteBridge, CONTEXT_TIMEOUT_MS)
+    const ctx = await fetchContextWithBudget(pasteBridge, CONTEXT_TIMEOUT_MS, (lateCtx) => {
+      if (!disposed && activeSessionId === sessionId && activeContext === null) {
+        activeContext = lateCtx
+      }
+    })
 
     if (disposed || mySeq !== startSequence || activeSessionId !== sessionId) {
       windowManager.sendPillAudioCommand({
@@ -750,7 +766,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
         if (out.matchedSnippetId) {
           db.snippets.incrementUseCount(out.matchedSnippetId)
         }
-        const injectResult = await injectTextSmart(out.text, settings.injectMode)
+        const injectResult = await injectTextSmart(out.text, settings.injectMode, currentPid)
         const wordCount = countWords(out.text)
         const wpm = audioMs > 0 ? Math.round((wordCount / audioMs) * 60_000) : 0
 
@@ -819,7 +835,7 @@ export const createDictationController = (deps: DictationControllerDeps): Dictat
       db.snippets.incrementUseCount(out.matchedSnippetId)
     }
 
-    const injectResult = await injectTextSmart(out.text, settings.injectMode)
+    const injectResult = await injectTextSmart(out.text, settings.injectMode, currentPid)
 
     const wordCount = countWords(out.text)
     const wpm = audioMs > 0 ? Math.round((wordCount / audioMs) * 60_000) : 0

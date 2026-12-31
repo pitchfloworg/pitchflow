@@ -15,6 +15,7 @@ private let kDeviceRightAltMask: UInt64 = 0x00000040
 private let kDeviceLeftAltMask: UInt64 = 0x00000020
 private let kDeviceRightCmdMask: UInt64 = 0x00000010
 private let kDeviceLeftCmdMask: UInt64 = 0x00000008
+private let kPitchFlowSyntheticEventTag: Int64 = 0x50465053
 
 // MARK: - Types
 
@@ -468,6 +469,10 @@ private func flagsTapCallback(
         return Unmanaged.passUnretained(event)
     }
 
+    if event.getIntegerValueField(.eventSourceUserData) == kPitchFlowSyntheticEventTag {
+        return Unmanaged.passUnretained(event)
+    }
+
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     let flags = event.flags
     let epochNow = nowEpochMs()
@@ -536,6 +541,10 @@ private func keyTapCallback(
     }
 
     guard type == .keyDown || type == .keyUp else {
+        return Unmanaged.passUnretained(event)
+    }
+
+    if event.getIntegerValueField(.eventSourceUserData) == kPitchFlowSyntheticEventTag {
         return Unmanaged.passUnretained(event)
     }
 
