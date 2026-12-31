@@ -223,6 +223,14 @@ const bootstrap = (): void => {
       }
     })
 
+    keyHookBridge.onEvent((ev) => {
+      if (ev.event === 'permission_denied' && dictationCtrl.getPhase() === 'idle') {
+        trayCtrl.setStatusLabel('Grant Accessibility…')
+      } else if (ev.event === 'permission_granted' && dictationCtrl.getPhase() === 'idle') {
+        trayCtrl.setStatusLabel('Ready')
+      }
+    })
+
     const handleSettingsChanged = (updated: AppSettings, patch: Partial<AppSettings>): void => {
       if (
         'hotkey' in patch ||

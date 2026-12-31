@@ -5,6 +5,7 @@ import ApplicationServices
 // MARK: - Constants
 
 private let kKeyCodeFn: Int64 = 63
+private let kKeyCodeGlobe: Int64 = 179
 private let kKeyCodeRightOption: Int64 = 61
 private let kKeyCodeRightCommand: Int64 = 54
 private let kKeyCodeSpace: Int64 = 49
@@ -32,16 +33,16 @@ private enum HotkeyId: String {
         }
     }
 
-    var modifierKeyCode: Int64? {
+    func matchesModifierKeyCode(_ keyCode: Int64) -> Bool {
         switch self {
         case .fn:
-            return kKeyCodeFn
+            return keyCode == kKeyCodeFn || keyCode == kKeyCodeGlobe || keyCode == 0
         case .rightOption:
-            return kKeyCodeRightOption
+            return keyCode == kKeyCodeRightOption
         case .rightCommand:
-            return kKeyCodeRightCommand
+            return keyCode == kKeyCodeRightCommand
         case .optionSpace:
-            return nil
+            return false
         }
     }
 }
@@ -480,11 +481,10 @@ private func flagsTapCallback(
         return Unmanaged.passUnretained(event)
     }
 
-    let triggerKeyCode = state.hotkey.modifierKeyCode
     let triggerActive = isModifierTriggerActive(flags: flags, hotkey: state.hotkey)
     let disallowed = hasDisallowedModifiers(flags: flags, hotkey: state.hotkey)
 
-    if keyCode == triggerKeyCode {
+    if state.hotkey.matchesModifierKeyCode(keyCode) {
         if triggerActive {
             if !disallowed {
                 state.handleTriggerDown(nowMonoMs: monoNow, nowEpochMs: epochNow)

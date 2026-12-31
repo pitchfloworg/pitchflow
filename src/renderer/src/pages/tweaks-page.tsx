@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type JSX, type ReactNode } from 'react'
 import {
   Activity,
+  AlertTriangle,
   AudioLines,
+  CheckCircle2,
+  ExternalLink,
   Keyboard,
   Monitor,
   Moon,
@@ -9,6 +12,7 @@ import {
   SlidersHorizontal,
   Sun
 } from 'lucide-react'
+import type { KeyHookEvent } from '@shared/types/native'
 import type {
   AsrBeamMode,
   CodeSpeakMode,
@@ -31,9 +35,11 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
+import { startHotkeyTest, stopHotkeyTest } from '@/fetchers/system'
+import { usePermissions } from '@/hooks/use-permissions'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
-import { hotkeyKeycapTokens } from '@/libs/formatters'
+import { hotkeyDisplayLabel, hotkeyKeycapTokens } from '@/libs/formatters'
 
 export interface TweaksPageProps {
   onRerunOnboarding?: () => void
@@ -230,8 +236,45 @@ function SegmentedControl<T extends string | number>({
 
 export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element {
   const { settings, updateSetting } = useSettings()
+  const {
+    permissions,
+    isLoading: isPermissionsLoading,
+    openAccessibilitySettings
+  } = usePermissions({ pollMs: 1500 })
   const [audioInputs, setAudioInputs] = useState<AudioInputOption[]>([])
   const [isResettingOnboarding, setIsResettingOnboarding] = useState(false)
+  const [isTestingHotkey, setIsTestingHotkey] = useState(false)
+  const [hotkeyTestStatus, setHotkeyTestStatus] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isTestingHotkey) {
+      return undefined
+    }
+    const label = hotkeyDisplayLabel(settings.hotkey)
+    setHotkeyTestStatus(`Press or double-tap ${label}…`)
+    void startHotkeyTest()
+
+    const unsubscribe = window.pitchflow.system.onHotkeyTestEvent((ev: KeyHookEvent) => {
+      if (ev.event === 'hotkey_down') {
+        setHotkeyTestStatus(`Held: ${hotkeyDisplayLabel(ev.hotkey as HotkeyId)}`)
+      } else if (ev.event === 'hotkey_up') {
+        setHotkeyTestStatus(
+          `Released: ${hotkeyDisplayLabel(ev.hotkey as HotkeyId)} (${Math.round(ev.durationMs)}ms)`
+        )
+      } else if (ev.event === 'handsfree_toggle') {
+        setHotkeyTestStatus(
+          ev.active ? 'Hands-Free latched (double-tap detected)' : 'Hands-Free stopped'
+        )
+      } else if (ev.event === 'hotkey_cancel' || ev.event === 'cancel') {
+        setHotkeyTestStatus(`Cancelled (${ev.reason})`)
+      }
+    })
+
+    return () => {
+      unsubscribe()
+      void stopHotkeyTest()
+    }
+  }, [isTestingHotkey, settings.hotkey])
 
   const refreshDevices = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
@@ -321,14 +364,79 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
         subtitle="Global push-to-talk and hands-free capture triggers"
       >
         <div className="flex flex-col gap-2.5 px-4 py-3">
-          <div>
-            <span className="block text-[12.5px] font-medium text-foreground">
-              Push-to-Talk Hotkey
-            </span>
-            <span className="mt-0.5 block text-[11px] text-muted-foreground">
-              Hold anywhere in macOS to dictate; release to inject cleanly at the cursor.
-            </span>
+          {!isPermissionsLoading && !permissions.accessibility && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5"
+            >
+              <div className="flex min-w-[220px] flex-1 items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 size-4 shrink-0 text-amber-500"
+                  aria-hidden="true"
+                />
+                <div className="text-[11.5px] leading-[1.45]">
+                  <span className="block font-semibold text-foreground">
+                    Accessibility permission required for hotkeys &amp; auto-paste
+                  </span>
+                  <span className="mt-0.5 block text-muted-foreground">
+                    Global hotkeys and instant pasting are paused until macOS trusts this PitchFlow
+                    build. If PitchFlow is already listed from an earlier build, remove it (−) and
+                    re-add it (+).
+                  </span>
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void openAccessibilitySettings()}
+                className="h-7 gap-1.5 border-amber-500/40 bg-background/80 px-2.5 text-[11px] font-medium text-foreground hover:bg-background"
+              >
+                <ExternalLink className="size-3" aria-hidden="true" />
+                Open Accessibility
+              </Button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block text-[12.5px] font-medium text-foreground">
+                Push-to-Talk Hotkey
+              </span>
+              <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                Hold anywhere in macOS to dictate; release to inject cleanly at the cursor.
+              </span>
+            </div>
+
+            {!isPermissionsLoading && permissions.accessibility && (
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-medium text-emerald-500">
+                  <CheckCircle2 className="size-3" aria-hidden="true" />
+                  Hook Active
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isTestingHotkey ? 'default' : 'outline'}
+                  onClick={() => {
+                    setIsTestingHotkey((prev) => {
+                      if (prev) setHotkeyTestStatus(null)
+                      return !prev
+                    })
+                  }}
+                  className="h-7 px-2.5 text-[11px]"
+                >
+                  {isTestingHotkey ? 'Stop Test' : 'Test Hotkey'}
+                </Button>
+              </div>
+            )}
           </div>
+
+          {isTestingHotkey && hotkeyTestStatus && (
+            <div className="rounded-md border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-3 py-1.5 font-mono text-[11px] tracking-wide text-[var(--brand)]">
+              {hotkeyTestStatus}
+            </div>
+          )}
 
           <div
             role="radiogroup"
@@ -363,7 +471,7 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
                       </span>
                     ))}
                   </div>
-                  <span className="font-mono text-[10px] tracking-tight">{option.subtitle}</span>
+                  <span className="font-mono text-[10px] tracking-wide">{option.subtitle}</span>
                 </button>
               )
             })}
