@@ -164,23 +164,29 @@ const buildAutoDetectMaps = (
   addCandidate(primaryLanguage, primaryPack.rawFile)
 
   // 2. If user selected a secondary language and we have an installed pack for it, add it next
+  let secondaryPackId: string | null = null
   if (secondaryLanguage) {
     const secBase = normalizeBaseLang(secondaryLanguage)
     const secPack = installedAsrPacks.find((pack) =>
       pack.languages.some((l) => normalizeBaseLang(l) === secBase)
     )
     if (secPack) {
+      secondaryPackId = secPack.id
       addCandidate(secBase, secPack.rawFile)
     }
   }
 
   // 3. Automatically include languages from any additional installed ASR packs so any
   //    language the user downloads later works with auto-switching automatically.
-  //    When >=2 packs are installed without an explicit secondary language, include all
-  //    languages across all installed packs (including the primary pack).
+  //    Do not leak unselected sibling languages from the primary or secondary pack
+  //    (for example, mr/ur when the user explicitly picked hi as secondary), since
+  //    extra sibling candidates dilute TinyLID probability and can misroute closely
+  //    related languages. When >=2 packs are installed with no secondary language set,
+  //    include all languages across all installed packs.
   const includePrimaryPackSiblings = !secondaryLanguage && installedAsrPacks.length >= 2
   for (const pack of installedAsrPacks) {
     if (pack.id === primaryPack.id && !includePrimaryPackSiblings) continue
+    if (secondaryPackId !== null && pack.id === secondaryPackId) continue
     for (const lang of pack.languages) {
       addCandidate(lang, pack.rawFile)
     }

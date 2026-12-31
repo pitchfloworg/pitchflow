@@ -79,7 +79,8 @@ export const ASR_LANGUAGE_PACKS: readonly ModelCatalogEntry[] = [
     gzFile: 'hi-mr-ur.tzf.gz',
     rawFile: 'hi-mr-ur.tzf',
     label: 'Hindi, Marathi & Urdu',
-    description: 'South Asian pack supporting Hindi (Roman & Devanagari), Marathi, and Urdu',
+    description:
+      'South Asian pack supporting Hindi (Devanagari + inline English), pure Devanagari, Marathi, and Urdu',
     languages: ['hi', 'hi-Deva', 'mr', 'mr-Deva', 'ur'],
     gzipBytes: 31845582,
     sha256: 'e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed',

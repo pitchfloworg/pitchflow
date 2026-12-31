@@ -926,4 +926,59 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     })
     expect(h.db.dictations.list().items[0].language).toBe('ja')
   })
+
+  it('7.10 Explicit secondaryLanguage from a multilingual pack excludes unselected sibling languages (e.g. mr/ur when hi is selected) while still including additional packs', async () => {
+    const h = createHarness()
+
+    h.db.settings.update({
+      primaryLanguage: 'en',
+      secondaryLanguage: 'hi',
+      autoDetectLanguage: true
+    })
+    h.setModelsSnapshot({
+      ...DEFAULT_MODELS_SNAPSHOT,
+      hasTinyLid: true,
+      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, DEFAULT_ASR_PACK_ID, 'hi-mr-ur']
+    })
+
+    const enHiSessionId = await startListeningSession(h)
+    const enHiPayload = h.startedSessions[h.startedSessions.length - 1]
+    expect(enHiPayload.autoDetect).toBe(true)
+    expect(enHiPayload.candidateLanguages).toEqual(['en', 'hi'])
+    expect(enHiPayload.installedPacksByLang).toEqual({
+      en: 'en-es-it-pt.tzf',
+      hi: 'hi-mr-ur.tzf'
+    })
+
+    await finishWithFinal(h, enHiSessionId, {
+      text: 'नमस्ते भाई',
+      language: 'hi',
+      inferenceMs: 80,
+      audioMs: 1300
+    })
+    expect(h.db.dictations.list().items[0].language).toBe('hi')
+
+    // Adding a 3rd pack ('ja') appends 'ja' without re-introducing 'es'/'it'/'pt'/'mr'/'ur'
+    h.setModelsSnapshot({
+      ...DEFAULT_MODELS_SNAPSHOT,
+      hasTinyLid: true,
+      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, DEFAULT_ASR_PACK_ID, 'hi-mr-ur', 'ja']
+    })
+
+    const threePackSessionId = await startListeningSession(h)
+    const threePackPayload = h.startedSessions[h.startedSessions.length - 1]
+    expect(threePackPayload.candidateLanguages).toEqual(['en', 'hi', 'ja'])
+    expect(threePackPayload.installedPacksByLang).toEqual({
+      en: 'en-es-it-pt.tzf',
+      hi: 'hi-mr-ur.tzf',
+      ja: 'ja.tzf'
+    })
+
+    await finishWithFinal(h, threePackSessionId, {
+      text: 'Hello',
+      language: 'en',
+      inferenceMs: 65,
+      audioMs: 900
+    })
+  })
 })

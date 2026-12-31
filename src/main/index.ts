@@ -39,6 +39,21 @@ const resolvePrimaryPackFile = (
   return fallback?.rawFile
 }
 
+const resolveSecondaryPackFile = (
+  modelManager: ModelManager,
+  primaryPackFile: string | undefined,
+  secondaryLanguage: string | null | undefined,
+  autoDetectLanguage: boolean
+): string | undefined => {
+  if (!autoDetectLanguage || !secondaryLanguage) return undefined
+  const snap = modelManager.checkModelsReady()
+  const installedSet = new Set(snap.installedIds)
+  const secondaryPack = findPackForLanguage(secondaryLanguage, snap.installedIds)
+  if (!secondaryPack || !installedSet.has(secondaryPack.id)) return undefined
+  if (secondaryPack.rawFile === primaryPackFile) return undefined
+  return secondaryPack.rawFile
+}
+
 const bootstrap = (): void => {
   // 1. Apply custom userData path BEFORE app.whenReady() (used by E2E & isolated profiles)
   configureUserDataPath()
@@ -268,15 +283,35 @@ const bootstrap = (): void => {
         dictationCtrl.syncIdleMode()
       }
 
-      if ('primaryLanguage' in patch && asr.isRunning()) {
-        const nextPack = resolvePrimaryPackFile(modelManager, updated.primaryLanguage)
-        if (nextPack && nextPack !== asr.getStatus().loadedPack) {
-          asr.warmup(nextPack)
+      if (
+        ('primaryLanguage' in patch ||
+          'secondaryLanguage' in patch ||
+          'autoDetectLanguage' in patch) &&
+        asr.isRunning()
+      ) {
+        const nextPrimaryPack = resolvePrimaryPackFile(modelManager, updated.primaryLanguage)
+        if (nextPrimaryPack && nextPrimaryPack !== asr.getStatus().loadedPack) {
+          asr.warmup(nextPrimaryPack)
+        }
+        const nextSecondaryPack = resolveSecondaryPackFile(
+          modelManager,
+          nextPrimaryPack,
+          updated.secondaryLanguage,
+          updated.autoDetectLanguage
+        )
+        if (nextSecondaryPack) {
+          asr.warmup(nextSecondaryPack)
         }
       }
 
       if ('asrThreads' in patch && asr.isRunning() && !isE2e) {
         const currentPack = resolvePrimaryPackFile(modelManager, updated.primaryLanguage)
+        const secondaryPack = resolveSecondaryPackFile(
+          modelManager,
+          currentPack,
+          updated.secondaryLanguage,
+          updated.autoDetectLanguage
+        )
         void asr
           .start({
             modelsDir,
@@ -284,6 +319,11 @@ const bootstrap = (): void => {
             defaultPackFile: currentPack,
             enableTinyPar: true,
             enableTinyLid: true
+          })
+          .then(() => {
+            if (!isShuttingDown && secondaryPack && asr.isRunning()) {
+              asr.warmup(secondaryPack)
+            }
           })
           .catch((err) => {
             console.error(
@@ -298,10 +338,19 @@ const bootstrap = (): void => {
       const snap = modelManager.checkModelsReady()
       const currentSettings = database.settings.get()
       const packFile = resolvePrimaryPackFile(modelManager, currentSettings.primaryLanguage)
+      const secondaryPack = resolveSecondaryPackFile(
+        modelManager,
+        packFile,
+        currentSettings.secondaryLanguage,
+        currentSettings.autoDetectLanguage
+      )
 
       if (snap.ready) {
         if (asr.isRunning()) {
           asr.reloadModels(modelsDir, packFile)
+          if (secondaryPack) {
+            asr.warmup(secondaryPack)
+          }
         } else if (!isE2e) {
           void asr
             .start({
@@ -310,6 +359,11 @@ const bootstrap = (): void => {
               defaultPackFile: packFile,
               enableTinyPar: true,
               enableTinyLid: true
+            })
+            .then(() => {
+              if (!isShuttingDown && secondaryPack && asr.isRunning()) {
+                asr.warmup(secondaryPack)
+              }
             })
             .catch((err) => {
               console.error(
@@ -405,6 +459,12 @@ const bootstrap = (): void => {
       }
 
       const packFile = resolvePrimaryPackFile(modelManager, initialSettings.primaryLanguage)
+      const secondaryPack = resolveSecondaryPackFile(
+        modelManager,
+        packFile,
+        initialSettings.secondaryLanguage,
+        initialSettings.autoDetectLanguage
+      )
       trayCtrl.setStatusLabel('Warming up…')
       void asr
         .start({
@@ -413,6 +473,11 @@ const bootstrap = (): void => {
           defaultPackFile: packFile,
           enableTinyPar: true,
           enableTinyLid: true
+        })
+        .then(() => {
+          if (!isShuttingDown && secondaryPack && asr.isRunning()) {
+            asr.warmup(secondaryPack)
+          }
         })
         .catch((err) => {
           console.error(
@@ -430,6 +495,9 @@ const bootstrap = (): void => {
             if (isShuttingDown) return
             if (asr.isRunning()) {
               asr.reloadModels(modelsDir, packFile)
+              if (secondaryPack) {
+                asr.warmup(secondaryPack)
+              }
             }
             windows.broadcastInvalidation(['models', 'engine'])
           })

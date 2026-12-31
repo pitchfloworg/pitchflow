@@ -20,7 +20,7 @@ import {
   type WasmMemory
 } from './tinyasr-mt-helper'
 
-const MAX_CACHED_PACKS = 2
+const MAX_CACHED_PACKS = 3
 const MAX_BPE_CONTEXT_CHARS = 1200
 const ERR_BUF_LEN = 512
 const LID_LANG_BUF_LEN = 32
@@ -69,10 +69,29 @@ export interface TinyAsrSessionHandle {
   free: () => void
 }
 
+export interface TinyLidCandidateScore {
+  language: string
+  rawProbability: number
+  normalizedProbability: number
+}
+
+export interface TinyLidDetectionResult {
+  language: string
+  /** Normalized probability among the candidate languages (0..1, excluding "other"). */
+  probability: number
+  /** Raw model probability before removing "other" mass (0..1). */
+  rawProbability: number
+  /** Number of 16 kHz speech samples confirmed by Silero VAD. */
+  speechSamples: number
+  /** Ranked candidate scores, highest first. */
+  scores: TinyLidCandidateScore[]
+}
+
 export interface TinyAsrRuntime {
   getVersion: () => number
   isMtEnabled: () => boolean
   getThreads: () => number
+  hasPack: (packKey: string) => boolean
   loadPack: (
     packKey: string,
     asrBytes: Uint8Array,
@@ -84,6 +103,10 @@ export interface TinyAsrRuntime {
     pcm: Float32Array,
     candidates: string[]
   ) => { language: string; probability: number } | null
+  detectLanguageDetailed: (
+    pcm: Float32Array,
+    candidates: string[]
+  ) => TinyLidDetectionResult | null
   startSession: (opts: TinyAsrStartSessionOptions) => TinyAsrSessionHandle
   dispose: () => Promise<void>
 }
@@ -156,6 +179,32 @@ interface TinyAsrWasmExports {
     langLen: number,
     probOutPtr: number
   ) => number
+  tinylid_num_languages?: (m: number) => number
+  tinylid_language?: (m: number, index: number) => number
+  tinylid_speech?: (m: number, audioPtr: number, n: number, outPtr: number) => number | bigint
+  tinylid_predict?: (
+    m: number,
+    audioPtr: number,
+    n: number,
+    sampleRate: number,
+    exact: number,
+    probsOutPtr: number
+  ) => number
+  tinylid_predict_parallel?: (
+    m: number,
+    audioPtr: number,
+    n: number,
+    sampleRate: number,
+    exact: number,
+    probsOutPtr: number
+  ) => number
+  tinylid_restrict?: (
+    m: number,
+    probsPtr: number,
+    langsPtr: number,
+    outPtr: number
+  ) => number
+  tinylid_set_parallel_for?: (m: number, fnPtr: number, userPtr: number, threads: number) => void
 }
 
 interface LoadedPackEntry {
@@ -788,6 +837,8 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
 
   let disposed = false
   let lidHandle = 0
+  let lidHasVad = false
+  let lidLanguages: string[] = []
   const loadedPacks = new Map<string, LoadedPackEntry>()
   const activeSessions = new Map<number, LoadedPackEntry>()
 
@@ -995,6 +1046,8 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
     if (lidHandle !== 0) {
       exports.tinylid_free(lidHandle)
       lidHandle = 0
+      lidHasVad = false
+      lidLanguages = []
     }
 
     if (lidBytes.byteLength === 0) {
@@ -1012,6 +1065,7 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
       return false
     }
 
+    let hasVadAttached = false
     if (vadBytes && vadBytes.byteLength > 0) {
       const vadStatus = withBytes(
         exports.tinylid_alloc,
@@ -1023,28 +1077,39 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
         exports.tinylid_free(handle)
         return false
       }
+      hasVadAttached = true
+    }
+
+    if (
+      mtEnabled &&
+      typeof exports.tinyasr_web_parallel_for === 'function' &&
+      typeof exports.tinylid_set_parallel_for === 'function'
+    ) {
+      exports.tinylid_set_parallel_for(handle, exports.tinyasr_web_parallel_for(), 0, effectiveThreads)
+    }
+
+    const languages: string[] = []
+    if (
+      typeof exports.tinylid_num_languages === 'function' &&
+      typeof exports.tinylid_language === 'function'
+    ) {
+      const count = exports.tinylid_num_languages(handle)
+      for (let i = 0; i < count; i += 1) {
+        languages.push(readCString(exports.tinylid_language(handle, i)))
+      }
     }
 
     lidHandle = handle
+    lidHasVad = hasVadAttached
+    lidLanguages = languages
     return true
   }
 
-  const detectLanguage = (
+  const detectLanguageFallback = (
     pcm: Float32Array,
-    candidates: string[]
-  ): { language: string; probability: number } | null => {
-    assertNotDisposed()
-
-    if (lidHandle === 0 || pcm.length === 0) {
-      return null
-    }
-
-    const cleanedCandidates = candidates
-      .map((code) => code.trim())
-      .filter((code) => code.length > 0 && !/[,\s;]/.test(code))
-    const candidatesCsv = cleanedCandidates.join(',')
-
-    return withFloat32(exports.tinylid_alloc, exports.tinylid_dealloc, pcm, (pcmPtr, count) => {
+    candidatesCsv: string
+  ): TinyLidDetectionResult | null =>
+    withFloat32(exports.tinylid_alloc, exports.tinylid_dealloc, pcm, (pcmPtr, count) => {
       const langOutPtr = exports.tinylid_alloc(LID_LANG_BUF_LEN)
       const probOutPtr = exports.tinylid_alloc(4)
       if (langOutPtr === 0 || probOutPtr === 0) {
@@ -1071,6 +1136,15 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
             ? withCString(exports.tinylid_alloc, exports.tinylid_dealloc, candidatesCsv, runDetect)
             : runDetect(0)
 
+        if (status === 0) {
+          return {
+            language: '',
+            probability: 0,
+            rawProbability: 0,
+            speechSamples: 0,
+            scores: []
+          }
+        }
         if (status !== 1) {
           return null
         }
@@ -1079,13 +1153,191 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
         if (language.length === 0) {
           return null
         }
-        const probability = new DataView(memory.buffer).getFloat32(probOutPtr, true)
-        return { language, probability }
+        const rawProbability = new DataView(memory.buffer).getFloat32(probOutPtr, true)
+        return {
+          language,
+          probability: rawProbability,
+          rawProbability,
+          speechSamples: count,
+          scores: [
+            {
+              language,
+              rawProbability,
+              normalizedProbability: 1
+            }
+          ]
+        }
       } finally {
         exports.tinylid_dealloc(langOutPtr, LID_LANG_BUF_LEN)
         exports.tinylid_dealloc(probOutPtr, 4)
       }
     })
+
+  const detectLanguageDetailed = (
+    pcm: Float32Array,
+    candidates: string[]
+  ): TinyLidDetectionResult | null => {
+    assertNotDisposed()
+
+    if (lidHandle === 0 || pcm.length === 0) {
+      return null
+    }
+
+    const cleanedCandidates = candidates
+      .map((code) => code.trim())
+      .filter((code) => code.length > 0 && !/[,\s;]/.test(code))
+    const candidatesCsv = cleanedCandidates.join(',')
+
+    const canPredictDetailed =
+      lidLanguages.length > 0 &&
+      typeof exports.tinylid_predict === 'function' &&
+      typeof exports.tinylid_restrict === 'function'
+
+    if (!canPredictDetailed) {
+      return detectLanguageFallback(pcm, candidatesCsv)
+    }
+
+    const numLanguages = lidLanguages.length
+    const predictFn =
+      mtEnabled && typeof exports.tinylid_predict_parallel === 'function'
+        ? exports.tinylid_predict_parallel
+        : exports.tinylid_predict!
+
+    return withFloat32(exports.tinylid_alloc, exports.tinylid_dealloc, pcm, (pcmPtr, count) => {
+      const speechBufBytes = Math.max(4, count * 4)
+      const probsBufBytes = numLanguages * 4
+      const speechOutPtr =
+        lidHasVad && typeof exports.tinylid_speech === 'function'
+          ? exports.tinylid_alloc(speechBufBytes)
+          : 0
+      const probsPtr = exports.tinylid_alloc(probsBufBytes)
+      const restrictedPtr = exports.tinylid_alloc(probsBufBytes)
+
+      if (
+        (lidHasVad && typeof exports.tinylid_speech === 'function' && speechOutPtr === 0) ||
+        probsPtr === 0 ||
+        restrictedPtr === 0
+      ) {
+        if (speechOutPtr !== 0) exports.tinylid_dealloc(speechOutPtr, speechBufBytes)
+        if (probsPtr !== 0) exports.tinylid_dealloc(probsPtr, probsBufBytes)
+        if (restrictedPtr !== 0) exports.tinylid_dealloc(restrictedPtr, probsBufBytes)
+        throw new Error('Failed to allocate TinyLID prediction buffers')
+      }
+
+      try {
+        let evalPtr = pcmPtr
+        let speechSamples = count
+
+        if (speechOutPtr !== 0 && typeof exports.tinylid_speech === 'function') {
+          const extracted = Number(exports.tinylid_speech(lidHandle, pcmPtr, count, speechOutPtr))
+          if (extracted < 0) {
+            return detectLanguageFallback(pcm, candidatesCsv)
+          }
+          speechSamples = extracted
+          if (speechSamples === 0) {
+            return {
+              language: '',
+              probability: 0,
+              rawProbability: 0,
+              speechSamples: 0,
+              scores: []
+            }
+          }
+          evalPtr = speechOutPtr
+        }
+
+        const predictStatus = predictFn(lidHandle, evalPtr, speechSamples, 16_000, 0, probsPtr)
+        if (predictStatus !== 0) {
+          return null
+        }
+
+        const restrictStatus =
+          candidatesCsv.length > 0
+            ? withCString(exports.tinylid_alloc, exports.tinylid_dealloc, candidatesCsv, (candPtr) =>
+                exports.tinylid_restrict!(lidHandle, probsPtr, candPtr, restrictedPtr)
+              )
+            : exports.tinylid_restrict!(lidHandle, probsPtr, 0, restrictedPtr)
+
+        if (restrictStatus !== 0) {
+          return null
+        }
+
+        // Map each requested candidate (preserving exact script tag when given) to its restricted probability
+        const dv = new DataView(memory.buffer)
+        const probByModelCode = new Map<string, number>()
+        for (let i = 0; i < numLanguages; i += 1) {
+          const code = lidLanguages[i]
+          if (!code || code === 'other' || code === 'nospeech') continue
+          const p = dv.getFloat32(restrictedPtr + i * 4, true)
+          if (Number.isFinite(p) && p > 0) {
+            probByModelCode.set(code.toLowerCase(), p)
+          }
+        }
+
+        const rawScores: Array<{ language: string; rawProbability: number }> = []
+        if (cleanedCandidates.length > 0) {
+          const seen = new Set<string>()
+          for (const candidate of cleanedCandidates) {
+            const lower = candidate.toLowerCase()
+            const base = lower.split('-')[0] ?? lower
+            if (seen.has(lower)) continue
+            seen.add(lower)
+            const rawProbability = probByModelCode.get(lower) ?? probByModelCode.get(base) ?? 0
+            rawScores.push({ language: candidate, rawProbability })
+          }
+        } else {
+          for (const [code, rawProbability] of probByModelCode) {
+            rawScores.push({ language: code, rawProbability })
+          }
+        }
+
+        const candidateTotal = rawScores.reduce((sum, item) => sum + item.rawProbability, 0)
+        if (candidateTotal <= 0) {
+          return {
+            language: '',
+            probability: 0,
+            rawProbability: 0,
+            speechSamples,
+            scores: []
+          }
+        }
+
+        const scores: TinyLidCandidateScore[] = rawScores
+          .map((item) => ({
+            language: item.language,
+            rawProbability: item.rawProbability,
+            normalizedProbability: item.rawProbability / candidateTotal
+          }))
+          .sort((a, b) => b.rawProbability - a.rawProbability)
+
+        const top = scores[0]
+        return {
+          language: top.language,
+          probability: top.normalizedProbability,
+          rawProbability: top.rawProbability,
+          speechSamples,
+          scores
+        }
+      } finally {
+        if (speechOutPtr !== 0) exports.tinylid_dealloc(speechOutPtr, speechBufBytes)
+        exports.tinylid_dealloc(probsPtr, probsBufBytes)
+        exports.tinylid_dealloc(restrictedPtr, probsBufBytes)
+      }
+    })
+  }
+
+  const detectLanguage = (
+    pcm: Float32Array,
+    candidates: string[]
+  ): { language: string; probability: number } | null => {
+    const detailed = detectLanguageDetailed(pcm, candidates)
+    if (!detailed || detailed.speechSamples <= 0 || detailed.language.length === 0) {
+      return null
+    }
+    return {
+      language: detailed.language,
+      probability: detailed.probability
+    }
   }
 
   const startSession = (opts: TinyAsrStartSessionOptions): TinyAsrSessionHandle => {
@@ -1212,6 +1464,8 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
       exports.tinylid_free(lidHandle)
       lidHandle = 0
     }
+    lidHasVad = false
+    lidLanguages = []
 
     if (mtPool) {
       await mtPool.dispose(exports.tinyasr_dealloc)
@@ -1223,9 +1477,11 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
     getVersion: () => exports.tinyasr_version(),
     isMtEnabled: () => mtEnabled,
     getThreads: () => effectiveThreads,
+    hasPack: (packKey: string) => loadedPacks.has(packKey),
     loadPack,
     loadTinyLid,
     detectLanguage,
+    detectLanguageDetailed,
     startSession,
     dispose
   }
