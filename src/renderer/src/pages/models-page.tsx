@@ -7,7 +7,6 @@ import {
   HardDrive,
   Search,
   ShieldCheck,
-  Sparkles,
   Star,
   Trash2,
   X
@@ -451,18 +450,13 @@ export function ModelsPage(): JSX.Element {
         className="gap-0 overflow-hidden rounded-2xl border border-border bg-card py-0 shadow-none"
       >
         <div className="flex flex-col gap-4 px-5 py-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-[var(--brand)] text-[var(--brand-foreground)]">
-              <Sparkles className="size-4" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-[15px] font-semibold text-foreground">
-                Your Speaking Languages
-              </h2>
-              <p className="text-[13px] font-medium text-muted-foreground">
-                Choosing a new language automatically downloads its voice pack.
-              </p>
-            </div>
+          <div>
+            <h2 className="text-[15px] font-semibold text-foreground">
+              Your Speaking Languages
+            </h2>
+            <p className="mt-0.5 text-[13px] font-medium text-muted-foreground">
+              Choosing a new language automatically downloads its voice pack.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

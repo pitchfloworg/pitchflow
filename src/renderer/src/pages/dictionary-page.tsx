@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent, type JSX } from 'react'
-import { ArrowRight, BookOpen, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Plus, Search, Trash2, X } from 'lucide-react'
 import type { DictionaryCategory, DictionaryEntry } from '@shared/types/dictionary'
 import type { BiasStrength } from '@shared/types/settings'
 import { Button } from '@/components/ui/button'
@@ -173,12 +173,9 @@ export function DictionaryPage(): JSX.Element {
           {/* Row 1: Recognition Priority */}
           <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
             <div className="min-w-[200px] flex-1">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-[var(--brand)]" aria-hidden="true" />
-                <span className="text-[14px] font-semibold text-foreground">
-                  Recognition Priority
-                </span>
-              </div>
+              <span className="text-[14px] font-semibold text-foreground">
+                Recognition Priority
+              </span>
               <p className="mt-1 text-[13px] font-medium text-muted-foreground">
                 Choose how strongly PitchFlow favors your saved words when listening.
               </p>

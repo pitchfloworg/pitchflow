@@ -5,9 +5,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Download,
-  Globe,
-  Languages,
-  Sparkles,
   X
 } from 'lucide-react'
 import {
@@ -298,10 +295,9 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="onboarding-primary-language"
-                className="flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground"
+                className="text-[13.5px] font-semibold text-foreground"
               >
-                <Globe className="size-4 text-[var(--brand)]" aria-hidden="true" />
-                <span>Primary Language</span>
+                Primary Language
               </label>
 
               <Select
@@ -355,10 +351,9 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="onboarding-secondary-language"
-                className="flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground"
+                className="text-[13.5px] font-semibold text-foreground"
               >
-                <Languages className="size-4 text-muted-foreground" aria-hidden="true" />
-                <span>Secondary (Optional)</span>
+                Secondary (Optional)
               </label>
 
               <Select
@@ -420,13 +415,10 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
           </div>
 
           <div className="px-5 pb-4">
-            <div className="flex items-center gap-2 rounded-xl bg-[var(--badge-neutral-bg)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--badge-neutral-fg)]">
-              <Sparkles className="size-4 shrink-0 text-[var(--brand)]" aria-hidden="true" />
-              <span>
-                {secondaryName
-                  ? `Automatic switching between ${primaryName} and ${secondaryName} is included.`
-                  : 'You can add any other language later and PitchFlow will switch automatically.'}
-              </span>
+            <div className="rounded-xl bg-[var(--badge-neutral-bg)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--badge-neutral-fg)]">
+              {secondaryName
+                ? `Automatic switching between ${primaryName} and ${secondaryName} is included.`
+                : 'You can add any other language later and PitchFlow will switch automatically.'}
             </div>
           </div>
 

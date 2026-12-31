@@ -45,7 +45,7 @@ PitchFlow is currently ad-hoc signed (`codesign --sign -`) rather than Apple Dev
 - **Code Speak + IDE Auto-Mode:** Automatically activates in VS Code, Cursor, Windsurf, Xcode, JetBrains IDEs, Zed, Terminal, iTerm2, Ghostty, Warp, and Neovim. Say `"camel user profile"` → `userProfile`, `"snake api key"` → `api_key`, `"kebab pitch flow"` → `pitch-flow`, `"dash dash force"` → `--force`, `"fat arrow"` → `=>`.
 - **Voice "Scratch That" Rollback:** Say `"scratch that"`, `"undo that"`, or `"never mind"` within 15 seconds to delete your last dictated utterance in-place via native `CGEvent` backspace rollback.
 - **Whisper Mode (Quiet-Room Boost):** Dedicated AudioWorklet noise gate, automatic gain control (`+16 dB` ceiling), and `tanh` soft limiter for dictating in libraries, cafés, or late at night.
-- **38 Language Packs + 78-Language TinyLID Auto-Detection:** Download only the ~32–39 MB Apache-2.0 language packs you need (SHA-256 verified, atomic install, zero telemetry) plus optional `3.9 MB` TinyLID spoken language auto-switching.
+- **38 Language Packs + Automatic Language Switching:** Pick your primary and optional secondary languages (or add more packs anytime) — PitchFlow downloads ~32–39 MB Apache-2.0 voice packs (SHA-256 verified, atomic install, zero telemetry) and automatically switches languages as you speak.
 - **AirPods & Bluetooth Friendly:** Opens the microphone strictly on demand while recording and releases it immediately on key-up so Bluetooth A2DP music playback stays crisp.
 - **Clipboard Privacy Safe:** Temporarily writes to the pasteboard with `.currentHostOnly` + `org.nspasteboard.TransientType` so clipboard managers ignore transient dictation pastes, then restores your original clipboard automatically.
 
@@ -85,7 +85,7 @@ pnpm run dev            # Compiles Swift helpers & launches Electron in dev mode
 ### Verification & Packaging
 
 ```bash
-pnpm run verify         # TypeScript + ESLint + AST zero-class check + 67 Vitest unit tests
+pnpm run verify         # TypeScript + ESLint + AST zero-class check + 72 Vitest unit tests
 pnpm run test:e2e       # Real Electron Puppeteer E2E suite (10 tests, 0 console/page errors)
 pnpm run dist:mac       # Builds ad-hoc signed dist/PitchFlow-0.1.0-arm64.{dmg,zip}
 ```
