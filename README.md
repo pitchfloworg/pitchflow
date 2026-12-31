@@ -12,41 +12,33 @@ Free, 100% offline, zero-login macOS Apple Silicon voice-to-text powered by [Tin
 
 **Zero accounts · Zero cloud audio · Zero subscriptions · `1.9 MB` app bundle (`108 MiB` DMG)**
 
+Direct links: [Download `.dmg`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.0-arm64.dmg) · [Download `.zip`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.0-arm64.zip) · [All Releases](https://github.com/pitchfloworg/pitchflow/releases/latest) *(Apple Silicon — M1 / M2 / M3 / M4)*
+
 </div>
 
----
-
-## Download & Install (macOS Apple Silicon — M1 / M2 / M3 / M4)
-
-- **Installer (`.dmg`):** [PitchFlow-0.1.0-arm64.dmg](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.0-arm64.dmg)
-- **Archive (`.zip`):** [PitchFlow-0.1.0-arm64.zip](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.0-arm64.zip)
-- **All releases:** [GitHub Releases](https://github.com/pitchfloworg/pitchflow/releases/latest)
-
-### How to Open PitchFlow for the First Time
-
-Because PitchFlow is a free, independent open-source app (not yet registered with Apple's paid Developer Program), macOS shows a one-time security warning the first time you open it. Here is how to allow it in 10 seconds:
-
-1. Open the downloaded `.dmg` file and **drag PitchFlow into your Applications folder**.
-2. Open **PitchFlow** from **Applications**.
-3. If macOS shows a popup saying **"PitchFlow" Not Opened**, click **Done**.
-4. Open **System Settings** → **Privacy & Security** in the left sidebar.
-5. Scroll down to the **Security** section — you will see *"PitchFlow" was blocked to protect your Mac.*
-6. Click **Open Anyway**, confirm **Open Anyway**, and enter your Mac password (or use Touch ID).
-
-![How to open PitchFlow on macOS for the first time](./docs/images/macos-first-launch.png)
-
-> You only need to do this **once**. After that, PitchFlow opens normally every time. During the quick setup, allow **Microphone** and **Accessibility** so PitchFlow can hear your voice and type into any app.
-
-<details>
-<summary>Prefer Terminal? (Optional 1-line alternative)</summary>
-
-After dragging **PitchFlow.app** into **Applications**, run this once in Terminal:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/PitchFlow.app
-```
-
-</details>
+> [!IMPORTANT]
+> **First-Time Open on macOS (One-Time Step)**
+>
+> Because PitchFlow is a free, independent open-source app (not yet registered with Apple's paid Developer Program), macOS shows a one-time security warning when you open it for the first time.
+>
+> **Option 1 — Using System Settings (Easy):**
+> 1. Open the downloaded `.dmg` file and **drag PitchFlow into your Applications folder**.
+> 2. Open **PitchFlow** from **Applications**.
+> 3. If macOS shows a popup saying **"PitchFlow" Not Opened**, click **Done**.
+> 4. Open **System Settings** → **Privacy & Security** in the left sidebar.
+> 5. Scroll down to the **Security** section — you will see *"PitchFlow" was blocked to protect your Mac.*
+> 6. Click **Open Anyway**, confirm **Open Anyway**, and enter your Mac password (or use Touch ID).
+>
+> **Option 2 — Using Terminal (Fastest, 1 command):**
+>
+> After dragging **PitchFlow** into **Applications**, run this once in Terminal:
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/PitchFlow.app
+> ```
+>
+> ![How to open PitchFlow on macOS for the first time](./docs/images/macos-first-launch.png)
+>
+> You only need to do this **once**. After that, PitchFlow opens normally every time. During setup, allow **Microphone** and **Accessibility** so PitchFlow can hear your voice and type into any app.
 
 ---
 
