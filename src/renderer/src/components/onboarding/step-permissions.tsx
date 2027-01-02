@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { usePermissions } from '@/hooks/use-permissions'
 import { cn } from '@/libs/cn'
+import { isWindowsPlatform } from '@/libs/platform'
 
 export interface StepPermissionsProps {
   onNext: () => void
@@ -19,10 +20,11 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
   const [isRequestingMic, setIsRequestingMic] = useState(false)
   const [isOpeningAccessibility, setIsOpeningAccessibility] = useState(false)
 
+  const isWindows = isWindowsPlatform()
   const micGranted = permissions.microphone === 'granted'
   const micDenied =
     permissions.microphone === 'denied' || permissions.microphone === 'restricted'
-  const accessibilityGranted = permissions.accessibility
+  const accessibilityGranted = isWindows ? true : permissions.accessibility
   const allGranted = micGranted && accessibilityGranted
 
   const handleRequestMicrophone = useCallback(async () => {
@@ -45,7 +47,7 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
 
   return (
     <section
-      aria-label="Mac Permissions"
+      aria-label={isWindows ? 'Windows Permissions' : 'Mac Permissions'}
       className="flex h-full w-full flex-col justify-between px-6 py-6"
     >
       <div className="mx-auto flex w-full max-w-[580px] flex-1 flex-col justify-center">
@@ -55,15 +57,19 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
               Step 2 · Permissions
             </span>
             <span className="rounded-full bg-[var(--badge-neutral-bg)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--badge-neutral-fg)] tabular-nums">
-              {Number(micGranted) + Number(accessibilityGranted)} of 2 granted
+              {isWindows
+                ? `${Number(micGranted)} of 1 granted`
+                : `${Number(micGranted) + Number(accessibilityGranted)} of 2 granted`}
             </span>
           </div>
 
           <h2 className="font-sans text-[28px] leading-[1.15] font-semibold tracking-wide text-foreground">
-            Allow Mac permissions.
+            {isWindows ? 'Allow microphone access.' : 'Allow Mac permissions.'}
           </h2>
           <p className="mt-2 text-[14.5px] leading-[1.55] font-medium text-muted-foreground">
-            Everything stays on your Mac. PitchFlow only listens when you press your dictation key.
+            {isWindows
+              ? 'Everything stays on your PC. PitchFlow only listens when you press your dictation key.'
+              : 'Everything stays on your Mac. PitchFlow only listens when you press your dictation key.'}
           </p>
         </div>
 
@@ -119,7 +125,7 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
 
           <Separator className="bg-border" />
 
-          {/* Row 2: Accessibility */}
+          {/* Row 2: Accessibility (macOS) / Global Shortcuts & Auto-Paste (Windows) */}
           <div className="flex items-center justify-between gap-5 px-5 py-5">
             <div className="flex min-w-0 items-start gap-3.5">
               <div
@@ -133,10 +139,13 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
                 <Keyboard className="size-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-[15px] font-semibold text-foreground">Accessibility</h3>
+                <h3 className="text-[15px] font-semibold text-foreground">
+                  {isWindows ? 'Global Shortcut & Auto-Paste' : 'Accessibility'}
+                </h3>
                 <p className="mt-1 text-[13.5px] leading-[1.5] font-medium text-muted-foreground">
-                  Enables your shortcut key and types text straight into whichever app you&apos;re
-                  using.
+                  {isWindows
+                    ? 'Ready automatically on Windows — no extra system permissions required.'
+                    : "Enables your shortcut key and types text straight into whichever app you're using."}
                 </p>
               </div>
             </div>
@@ -145,7 +154,7 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
               {accessibilityGranted ? (
                 <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--success-solid)] px-3.5 text-[13px] font-semibold text-white">
                   <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
-                  Granted
+                  {isWindows ? 'Ready' : 'Granted'}
                 </span>
               ) : (
                 <Button
@@ -166,7 +175,9 @@ export function StepPermissions({ onNext, onBack }: StepPermissionsProps) {
 
         <p className="mt-4 text-center text-[13px] font-medium text-muted-foreground">
           {allGranted
-            ? 'All set! Both permissions are active.'
+            ? isWindows
+              ? 'All set! You are ready to dictate on Windows.'
+              : 'All set! Both permissions are active.'
             : 'You can also update permissions anytime in Settings.'}
         </p>
       </div>

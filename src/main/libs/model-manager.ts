@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  copyFileSync,
   createReadStream,
   createWriteStream,
   existsSync,
@@ -127,6 +128,20 @@ function safeUnlink(filePath: string): void {
   }
 }
 
+function safeReplaceFile(srcPath: string, destPath: string): void {
+  try {
+    renameSync(srcPath, destPath)
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code
+    if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')) {
+      copyFileSync(srcPath, destPath)
+      safeUnlink(srcPath)
+      return
+    }
+    throw err
+  }
+}
+
 function isEntryValidOnDisk(modelsDir: string, entry: InstalledModelEntry): boolean {
   if (entry.rawBytes <= 0) return false
   const rawPath = join(modelsDir, entry.rawFile)
@@ -218,7 +233,7 @@ export const createModelManager = (options: ModelManagerOptions): ModelManager =
     ensureModelsDir()
     const payload = `${JSON.stringify(manifest, null, 2)}\n`
     writeFileSync(manifestTmpPath, payload, 'utf8')
-    renameSync(manifestTmpPath, manifestPath)
+    safeReplaceFile(manifestTmpPath, manifestPath)
   }
 
   const upsertManifestEntry = (entry: InstalledModelEntry): void => {
@@ -471,7 +486,7 @@ export const createModelManager = (options: ModelManagerOptions): ModelManager =
         }
 
         // Atomic install + manifest update
-        renameSync(rawPart, rawDest)
+        safeReplaceFile(rawPart, rawDest)
         safeUnlink(gzPart)
 
         const rawBytes = statSync(rawDest).size

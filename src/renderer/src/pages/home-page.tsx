@@ -29,6 +29,7 @@ import {
   formatRelativeTime,
   hotkeyDisplayLabel
 } from '@/libs/formatters'
+import { isWindowsPlatform, platformDeviceName } from '@/libs/platform'
 
 const PAGE_SIZE = 50
 
@@ -485,7 +486,7 @@ export function HomePage({
             </button>
           ) : (
             <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-md border border-border bg-[var(--badge-neutral-bg)] px-2 py-0.5 font-mono text-[11px] font-semibold leading-none text-[var(--badge-neutral-fg)]">
-              ⌘K
+              {isWindowsPlatform() ? 'Ctrl+K' : '⌘K'}
             </kbd>
           )}
         </div>
@@ -573,7 +574,10 @@ export function HomePage({
                 <p className="flex flex-wrap items-center justify-center gap-2 text-[14.5px] font-medium text-muted-foreground">
                   <span>Hold</span>
                   <KeycapBadge label={hotkeyLabel} size="sm" />
-                  <span>anywhere on your Mac to dictate, or test it in the Scratchpad.</span>
+                  <span>
+                    anywhere on your {platformDeviceName()} to dictate, or test it in the
+                    Scratchpad.
+                  </span>
                 </p>
               </div>
 

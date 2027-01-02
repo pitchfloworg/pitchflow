@@ -20,24 +20,38 @@ const adHocSign = async (context) => {
   // Clear any Finder/quarantine extended attributes before signing.
   execFileSync('xattr', ['-cr', appPath], { stdio: 'inherit' })
 
-  // Sign bundled Swift native helpers individually first with explicit identifiers
-  // so macOS Sequoia TCC never logs "no signing identifier (-67062)" for spawned helpers.
+  // Deep ad-hoc sign embedded frameworks and Electron helper apps first.
+  execFileSync('codesign', ['--force', '--deep', '--sign', '-', appPath], { stdio: 'inherit' })
+
+  // Sign bundled Swift native helpers with explicit stable identifier requirements AFTER --deep
+  // so macOS TCC never logs "no signing identifier (-67062)" or breaks on rebuild.
   if (existsSync(binDir)) {
     for (const entry of readdirSync(binDir)) {
       const binPath = join(binDir, entry)
       const helperId = `com.pitchflow.app.${entry}`
-      execFileSync('codesign', ['--force', '--sign', '-', '--identifier', helperId, binPath], {
-        stdio: 'inherit'
-      })
+      const helperReq = `=designated => identifier "${helperId}"`
+      execFileSync(
+        'codesign',
+        ['--force', '--sign', '-', '--identifier', helperId, '-r', helperReq, binPath],
+        { stdio: 'inherit' }
+      )
     }
   }
 
-  // Deep ad-hoc sign the full .app bundle (frameworks, helpers, main binary).
-  execFileSync('codesign', ['--force', '--deep', '--sign', '-', appPath], { stdio: 'inherit' })
+  // Re-sign the main .app wrapper with a stable identifier designated requirement
+  // (`designated => identifier "com.pitchflow.app"`) instead of an ephemeral CDHash so
+  // macOS Accessibility permissions persist across app restarts, days of uptime, and updates.
+  const appId = context.packager.appInfo.id || 'com.pitchflow.app'
+  const appReq = `=designated => identifier "${appId}"`
+  execFileSync(
+    'codesign',
+    ['--force', '--sign', '-', '--identifier', appId, '-r', appReq, appPath],
+    { stdio: 'inherit' }
+  )
 
   // Immediately verify strict deep signature integrity before DMG/ZIP packaging.
   execFileSync('codesign', ['--verify', '--deep', '--strict', appPath], { stdio: 'inherit' })
-  console.log(`✓ Ad-hoc signed & strictly verified ${appPath}`)
+  console.log(`✓ Ad-hoc signed (identifier=${appId}) & strictly verified ${appPath}`)
 }
 
 export default adHocSign

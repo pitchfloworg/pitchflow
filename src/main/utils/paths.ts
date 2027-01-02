@@ -18,7 +18,21 @@ export function getResourcesRoot(): string {
   return join(process.cwd(), 'resources')
 }
 
-export function getBinPath(binaryName: NativeBinaryName): string {
+export function getBinPath(
+  binaryName: NativeBinaryName,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (platform === 'win32') {
+    const exeName = `${binaryName}.exe`
+    if (app.isPackaged) {
+      return join(getResourcesRoot(), 'bin', exeName)
+    }
+    const devArchPath = join(getResourcesRoot(), 'bin', 'win32-x64', exeName)
+    if (existsSync(devArchPath)) {
+      return devArchPath
+    }
+    return join(getResourcesRoot(), 'bin', exeName)
+  }
   return join(getResourcesRoot(), 'bin', binaryName)
 }
 

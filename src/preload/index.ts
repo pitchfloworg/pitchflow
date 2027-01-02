@@ -16,6 +16,7 @@ const subscribe = <T>(channel: string, cb: (payload: T) => void): (() => void) =
 }
 
 const api: PitchFlowApi = {
+  platform: process.platform,
   history: {
     list: (query) => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_LIST, query),
     stats: () => ipcRenderer.invoke(IPC_CHANNELS.HISTORY_STATS),

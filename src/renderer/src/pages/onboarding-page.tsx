@@ -7,6 +7,7 @@ import { StepSandbox } from '@/components/onboarding/step-sandbox'
 import { StepWelcome } from '@/components/onboarding/step-welcome'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
+import { isWindowsPlatform } from '@/libs/platform'
 
 export interface OnboardingPageProps {
   onComplete?: () => void
@@ -59,10 +60,12 @@ export function OnboardingPage({ onComplete }: OnboardingPageProps): JSX.Element
       data-onboarding-step={currentStep.id}
       className="flex min-h-screen w-full flex-col bg-background text-foreground select-none"
     >
-      {/* macOS hiddenInset 44px Draggable Title Bar */}
+      {/* Top Draggable Title Bar (indented for macOS traffic lights on darwin) */}
       <div
         style={DRAG_BAR_STYLE}
-        className="flex h-[44px] shrink-0 items-center justify-between border-b border-border px-6 pl-[82px]"
+        className={`flex h-[44px] shrink-0 items-center justify-between border-b border-border px-6 ${
+          isWindowsPlatform() ? '' : 'pl-[82px]'
+        }`}
       >
         <div className="flex items-center gap-2.5">
           <PitchFlowMark size={17} />

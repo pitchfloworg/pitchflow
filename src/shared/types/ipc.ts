@@ -59,6 +59,7 @@ export interface PitchFlowE2eApi {
 }
 
 export interface PitchFlowApi {
+  platform?: string
   history: {
     list: (query?: HistoryListQuery) => Promise<HistoryListResponse>
     stats: () => Promise<DictationStats>
@@ -102,6 +103,7 @@ export interface PitchFlowApi {
 }
 
 export interface PitchFlowPillApi {
+  platform?: string
   signalReady: () => void
   setInteractive: (interactive: boolean) => void
   startHandsFree: () => void

@@ -8,14 +8,14 @@ const ARTIFACTS = [
   {
     name: 'tinyasr-relaxed.wasm',
     url: 'https://raw.githubusercontent.com/dkaraush/tinyasr/main/web/tinyasr-relaxed.wasm',
-    bytes: 881201,
-    sha256: '02f5b68c069a71596817992adfdfeb1657e979b39fdb9463c48ecbef7acf1e1d'
+    bytes: 1082719,
+    sha256: '6e5703984f7df7751ee7a5e937fe02cfc422d8df75a2dde40fbc4f4ad2548e15'
   },
   {
     name: 'tinyasr-mt-relaxed.wasm',
     url: 'https://raw.githubusercontent.com/dkaraush/tinyasr/main/web/tinyasr-mt-relaxed.wasm',
-    bytes: 935138,
-    sha256: 'a129bb4e1eb5beabd3bdf544fc0491c7d3231d2f01aad5d1273eeb960dc4923f'
+    bytes: 1141222,
+    sha256: '781369aef8abf6e08b7f17ef3d709f70840de10626db454adfffb78d79816d4a'
   }
 ]
 

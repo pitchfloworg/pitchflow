@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { useSnippets } from '@/hooks/use-snippets'
+import { isWindowsPlatform } from '@/libs/platform'
 
 export function SnippetsPage(): JSX.Element {
   const { snippets, isLoading, upsert, remove } = useSnippets()
@@ -216,7 +217,7 @@ export function SnippetsPage(): JSX.Element {
                     Insert…
                   </label>
                   <span className="text-[12px] font-medium text-muted-foreground">
-                    ⌘↵ to save
+                    {isWindowsPlatform() ? 'Ctrl+Enter to save' : '⌘↵ to save'}
                   </span>
                 </div>
                 <Textarea

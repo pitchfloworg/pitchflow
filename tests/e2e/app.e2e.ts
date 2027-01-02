@@ -272,7 +272,7 @@ describe('PitchFlow Real Electron E2E Suite', () => {
     )
   })
 
-  it('renders all 38 TinyASR language packs in Models and filters via search', async () => {
+  it('renders all 39 TinyASR language packs in Models and filters via search', async () => {
     await mainPage.click('[data-testid="nav-models"]')
     await mainPage.waitForSelector('[data-testid="model-pack-row"]')
 
@@ -280,7 +280,7 @@ describe('PitchFlow Real Electron E2E Suite', () => {
       '[data-testid="model-pack-row"]',
       (els) => els.length
     )
-    expect(totalRows).toBe(38)
+    expect(totalRows).toBe(39)
     await sleep(150)
     await mainPage.screenshot({ path: join(SCREENSHOT_DIR, '11-dashboard-models.png') })
 

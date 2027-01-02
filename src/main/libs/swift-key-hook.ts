@@ -31,6 +31,7 @@ export interface KeyHookBridge {
   start: () => void
   stop: () => Promise<void>
   restart: () => Promise<void>
+  refreshTaps: () => void
   configure: (cfg: KeyHookConfig) => void
   setRecordingState: (isRecording: boolean, opts?: KeyHookRecordingStateOptions) => void
   checkPermissions: () => Promise<KeyHookPermissionStatus>
@@ -112,7 +113,13 @@ function parseKeyHookEvent(line: string): KeyHookEvent | null {
       return null
 
     case 'tap_reenabled':
-      if (parsed.tap === 'flags' || parsed.tap === 'key') {
+      if (
+        parsed.tap === 'flags' ||
+        parsed.tap === 'key' ||
+        parsed.tap === 'watchdog' ||
+        parsed.tap === 'wake_reinstall' ||
+        parsed.tap === 'watchdog_reinstall'
+      ) {
         return { event: 'tap_reenabled', tap: parsed.tap, ts }
       }
       return null
@@ -290,7 +297,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
     const binPath = resolveBinPath()
     let proc: ChildProcessWithoutNullStreams
     try {
-      proc = spawn(binPath, [], { stdio: ['pipe', 'pipe', 'pipe'] })
+      proc = spawn(binPath, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     } catch (err) {
       emitError(err instanceof Error ? err : new Error(String(err)))
       scheduleRestart(null, null)
@@ -462,7 +469,7 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
       execFile(
         binPath,
         ['--check-only'],
-        { timeout: CHECK_PERMISSIONS_TIMEOUT_MS, encoding: 'utf8' },
+        { timeout: CHECK_PERMISSIONS_TIMEOUT_MS, encoding: 'utf8', windowsHide: true },
         (err, stdout) => {
           permissionCheckInFlight = false
           let status: KeyHookPermissionStatus = { accessibility: false, inputMonitoring: false }
@@ -513,10 +520,21 @@ export function createKeyHookBridge(options: KeyHookBridgeOptions = {}): KeyHook
 
   const isRunning = (): boolean => child !== null && child.exitCode === null && !child.killed
 
+  const refreshTaps = (): void => {
+    if (stopping) return
+    if (!isRunning()) {
+      restartAttempts = 0
+      spawnHelper()
+      return
+    }
+    sendCommand({ cmd: 'refresh_taps' })
+  }
+
   return {
     start,
     stop,
     restart,
+    refreshTaps,
     configure,
     setRecordingState,
     checkPermissions,

@@ -6,13 +6,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { useSettings } from '@/hooks/use-settings'
 import { useStats } from '@/hooks/use-stats'
 import { formatLatency, formatWpm, hotkeyKeycapTokens } from '@/libs/formatters'
+import { platformDeviceName } from '@/libs/platform'
 
 export interface StepSandboxProps {
   onFinish: () => Promise<void>
   onBack: () => void
 }
-
-const SAMPLE_PROMPT = 'Hey, just trying out voice typing on my Mac — fast, accurate, and completely private.'
 
 const countWords = (text: string): number => {
   const trimmed = text.trim()
@@ -21,6 +20,8 @@ const countWords = (text: string): number => {
 }
 
 export function StepSandbox({ onFinish, onBack }: StepSandboxProps): JSX.Element {
+  const deviceName = platformDeviceName()
+  const samplePrompt = `Hey, just trying out voice typing on my ${deviceName} — fast, accurate, and completely private.`
   const { settings } = useSettings()
   const { stats, data: statsData } = useStats()
 
@@ -101,7 +102,7 @@ export function StepSandbox({ onFinish, onBack }: StepSandboxProps): JSX.Element
             </div>
 
             <p className="font-sans text-[18px] font-semibold leading-[1.45] tracking-wide text-foreground">
-              &ldquo;{SAMPLE_PROMPT}&rdquo;
+              &ldquo;{samplePrompt}&rdquo;
             </p>
           </div>
 
@@ -154,7 +155,7 @@ export function StepSandbox({ onFinish, onBack }: StepSandboxProps): JSX.Element
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
                   <ShieldCheck className="size-4 text-[var(--success)]" aria-hidden="true" />
-                  Ready on your Mac
+                  Ready on your {deviceName}
                 </span>
               )}
             </div>

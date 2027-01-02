@@ -8,7 +8,11 @@ export type KeyHookEvent =
   | { event: 'hotkey_cancel'; reason: 'chord' | 'escape'; ts: number }
   | { event: 'handsfree_toggle'; active: boolean; hotkey: string; ts: number }
   | { event: 'cancel'; reason: 'escape'; ts: number }
-  | { event: 'tap_reenabled'; tap: 'flags' | 'key'; ts: number }
+  | {
+      event: 'tap_reenabled'
+      tap: 'flags' | 'key' | 'watchdog' | 'wake_reinstall' | 'watchdog_reinstall'
+      ts: number
+    }
 
 export interface KeyHookConfig {
   hotkey: string
@@ -32,6 +36,7 @@ export type KeyHookCommand =
       clearHandsFree?: boolean
     }
   | { cmd: 'check_permissions' }
+  | { cmd: 'refresh_taps' }
   | { cmd: 'quit' }
 
 export interface Rect {

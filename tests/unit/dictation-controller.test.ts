@@ -162,6 +162,7 @@ const createHarness = (): TestHarness => {
     start: vi.fn(),
     stop: vi.fn(async () => undefined),
     restart: vi.fn(async () => undefined),
+    refreshTaps: vi.fn(),
     configure: vi.fn(),
     setRecordingState,
     checkPermissions: vi.fn(async () => ({ accessibility: true, inputMonitoring: false })),
@@ -717,11 +718,10 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
 
     expect(lidSessionPayload.autoDetect).toBe(true)
     expect(lidSessionPayload.candidateLanguages).toEqual(
-      expect.arrayContaining(['en', 'es', 'it', 'pt', 'hi', 'mr', 'ur'])
+      expect.arrayContaining(['en', 'hi', 'mr', 'ur'])
     )
     expect(lidSessionPayload.installedPacksByLang).toMatchObject({
-      en: 'en-es-it-pt.tzf',
-      es: 'en-es-it-pt.tzf',
+      en: 'en.tzf',
       hi: 'hi-mr-ur.tzf',
       ur: 'hi-mr-ur.tzf'
     })
@@ -892,7 +892,7 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     h.setModelsSnapshot({
       ...DEFAULT_MODELS_SNAPSHOT,
       hasTinyLid: true,
-      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, DEFAULT_ASR_PACK_ID]
+      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, 'en-es-it-pt']
     })
 
     const bilingualSessionId = await startListeningSession(h)
@@ -916,7 +916,7 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     h.setModelsSnapshot({
       ...DEFAULT_MODELS_SNAPSHOT,
       hasTinyLid: true,
-      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, DEFAULT_ASR_PACK_ID, 'ja']
+      installedIds: [SILERO_VAD_ID, TINYPAR_ID, TINYLID_ID, 'en-es-it-pt', 'ja']
     })
 
     const trilingualSessionId = await startListeningSession(h)
@@ -957,7 +957,7 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     expect(enHiPayload.autoDetect).toBe(true)
     expect(enHiPayload.candidateLanguages).toEqual(['en', 'hi'])
     expect(enHiPayload.installedPacksByLang).toEqual({
-      en: 'en-es-it-pt.tzf',
+      en: 'en.tzf',
       hi: 'hi-mr-ur.tzf'
     })
 
@@ -980,7 +980,7 @@ describe('Dictation Controller — Phase 7 End-to-End Integration Audit (All 5 D
     const threePackPayload = h.startedSessions[h.startedSessions.length - 1]
     expect(threePackPayload.candidateLanguages).toEqual(['en', 'hi', 'ja'])
     expect(threePackPayload.installedPacksByLang).toEqual({
-      en: 'en-es-it-pt.tzf',
+      en: 'en.tzf',
       hi: 'hi-mr-ur.tzf',
       ja: 'ja.tzf'
     })

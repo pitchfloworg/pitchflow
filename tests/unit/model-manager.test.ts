@@ -472,10 +472,10 @@ describe('createModelManager', () => {
     expect(manager.checkModelsReady().ready).toBe(false)
   })
 
-  it('validates real TINYASR_MODEL_CATALOG integrity (41 entries, valid SHA-256s, positive byte lengths, default pack)', () => {
+  it('validates real TINYASR_MODEL_CATALOG integrity (42 entries, valid SHA-256s, positive byte lengths, default pack)', () => {
     expect(CORE_AUX_MODELS).toHaveLength(3)
-    expect(ASR_LANGUAGE_PACKS).toHaveLength(38)
-    expect(TINYASR_MODEL_CATALOG).toHaveLength(41)
+    expect(ASR_LANGUAGE_PACKS).toHaveLength(39)
+    expect(TINYASR_MODEL_CATALOG).toHaveLength(42)
 
     const ids = new Set<string>()
     const gzFiles = new Set<string>()
@@ -506,6 +506,8 @@ describe('createModelManager', () => {
 
     const defaultPack = getModelById(DEFAULT_ASR_PACK_ID)
     expect(defaultPack).toBeDefined()
+    expect(defaultPack?.id).toBe('en')
+    expect(defaultPack?.gzFile).toBe('en.tzf.gz')
     expect(defaultPack?.kind).toBe('asr')
     expect(defaultPack?.languages).toContain('en')
 
@@ -521,8 +523,10 @@ describe('createModelManager', () => {
     expect(tinyLid?.kind).toBe('aux')
 
     const englishPack = findPackForLanguage('en')
-    expect(englishPack).toBeDefined()
-    expect(englishPack?.languages).toContain('en')
+    expect(englishPack?.id).toBe('en')
+    expect(findPackForLanguage('en-GB')?.id).toBe('en')
+    expect(findPackForLanguage('en', ['en-es-it-pt'])?.id).toBe('en-es-it-pt')
+    expect(findPackForLanguage('es')?.id).toBe('en-es-it-pt')
 
     const url = getDownloadUrl(defaultPack!)
     expect(url).toBe(`${TINYASR_HF_BASE_URL}/${defaultPack!.gzFile}`)

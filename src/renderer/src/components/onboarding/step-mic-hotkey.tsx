@@ -27,6 +27,7 @@ import { usePermissions } from '@/hooks/use-permissions'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
 import { hotkeyDisplayLabel, hotkeyKeycapTokens } from '@/libs/formatters'
+import { isWindowsPlatform } from '@/libs/platform'
 
 export interface StepMicHotkeyProps {
   onNext: () => void
@@ -42,22 +43,42 @@ const DEFAULT_MIC_VALUE = '__system_default__'
 const VU_BAR_COUNT = 24
 const IDLE_BARS: readonly number[] = Array.from({ length: VU_BAR_COUNT }, () => 0)
 
-const HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; hint: string }> = [
+const MAC_HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; hint: string }> = [
   { id: 'fn', hint: 'Default' },
   { id: 'right_option', hint: 'Right Opt' },
   { id: 'right_command', hint: 'Right Cmd' },
   { id: 'option_space', hint: 'Chord' }
 ]
 
+const WIN_HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; hint: string }> = [
+  { id: 'right_alt', hint: 'Default' },
+  { id: 'right_ctrl', hint: 'Right Ctrl' },
+  { id: 'ctrl_win', hint: 'Chord' },
+  { id: 'alt_space', hint: 'Chord' }
+]
+
+const HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; hint: string }> = isWindowsPlatform()
+  ? WIN_HOTKEY_OPTIONS
+  : MAC_HOTKEY_OPTIONS
+
 const matchesDomHotkeyDown = (event: KeyboardEvent, hotkey: HotkeyId): boolean => {
   switch (hotkey) {
     case 'fn':
       return event.key === 'Fn' || event.code === 'Fn'
     case 'right_option':
+    case 'right_alt':
       return event.code === 'AltRight'
     case 'right_command':
       return event.code === 'MetaRight'
+    case 'right_ctrl':
+      return event.code === 'ControlRight'
+    case 'ctrl_win':
+      return (
+        (event.ctrlKey && (event.code === 'MetaLeft' || event.code === 'MetaRight')) ||
+        (event.metaKey && (event.code === 'ControlLeft' || event.code === 'ControlRight'))
+      )
     case 'option_space':
+    case 'alt_space':
       return event.altKey && event.code === 'Space'
   }
 }
@@ -67,10 +88,21 @@ const matchesDomHotkeyUp = (event: KeyboardEvent, hotkey: HotkeyId): boolean => 
     case 'fn':
       return event.key === 'Fn' || event.code === 'Fn'
     case 'right_option':
+    case 'right_alt':
       return event.code === 'AltRight'
     case 'right_command':
       return event.code === 'MetaRight'
+    case 'right_ctrl':
+      return event.code === 'ControlRight'
+    case 'ctrl_win':
+      return (
+        event.code === 'MetaLeft' ||
+        event.code === 'MetaRight' ||
+        event.code === 'ControlLeft' ||
+        event.code === 'ControlRight'
+      )
     case 'option_space':
+    case 'alt_space':
       return event.code === 'Space' || event.code === 'AltLeft' || event.code === 'AltRight'
   }
 }
@@ -285,7 +317,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (matchesDomHotkeyDown(event, settings.hotkey)) {
-        if (settings.hotkey === 'option_space') {
+        if (settings.hotkey === 'option_space' || settings.hotkey === 'alt_space') {
           event.preventDefault()
         }
         setKeyPressed(true)

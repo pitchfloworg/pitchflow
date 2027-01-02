@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { PillStatePayload } from '@shared/types/dictation'
+import { platformPasteHint } from '@/libs/platform'
 import { GhostSubtitle } from './ghost-subtitle'
 
 export interface ResonancePillProps {
@@ -436,7 +437,7 @@ export function ResonancePill({
             className={`flex h-[32px] items-center justify-center gap-1.5 rounded-full border border-[rgba(245,158,11,0.45)] bg-[#121110] px-3.5 text-[11px] font-medium text-[#F5F3EE] ${PILL_TRANSITION}`}
           >
             <ClipboardIcon />
-            <span className="whitespace-nowrap">Copied · ⌘V</span>
+            <span className="whitespace-nowrap">Copied · {platformPasteHint()}</span>
           </div>
         )
       }

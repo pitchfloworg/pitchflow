@@ -1343,12 +1343,31 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
   const startSession = (opts: TinyAsrStartSessionOptions): TinyAsrSessionHandle => {
     assertNotDisposed()
 
-    // Strict TinyASR v10 single-language validation before any WASM call
+    // Strict TinyASR single-language validation before any WASM call
     const singleLanguage = validateSingleLanguage(opts.language)
 
     const packEntry = loadedPacks.get(opts.packKey)
     if (!packEntry) {
       throw new Error(`TinyASR pack "${opts.packKey}" is not loaded`)
+    }
+
+    // Resolve base language tags (e.g. 'en' from TinyLID or settings) against the pack's
+    // native language list (e.g. ['en-US', 'en-CA', 'en-GB', 'en-AU'] in en.tzf v11).
+    let resolvedLanguage = singleLanguage
+    if (packEntry.languages.length > 0) {
+      const requestedLower = singleLanguage.toLowerCase()
+      const requestedBase = requestedLower.split('-')[0] ?? requestedLower
+      const exactMatch = packEntry.languages.find((l) => l.toLowerCase() === requestedLower)
+      if (exactMatch) {
+        resolvedLanguage = exactMatch
+      } else {
+        const baseMatch = packEntry.languages.find(
+          (l) => (l.toLowerCase().split('-')[0] ?? l.toLowerCase()) === requestedBase
+        )
+        if (baseMatch) {
+          resolvedLanguage = baseMatch
+        }
+      }
     }
 
     // Touch LRU order
@@ -1360,7 +1379,7 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
     const lowCpu = opts.lowCpu ?? 0
 
     const sessionPtr = withErrorBuffer((errPtr, errLen) =>
-      withCString(exports.tinyasr_alloc, exports.tinyasr_dealloc, singleLanguage, (langPtr) => {
+      withCString(exports.tinyasr_alloc, exports.tinyasr_dealloc, resolvedLanguage, (langPtr) => {
         const s = exports.tinyasr_session_new(
           packEntry.handle,
           langPtr,
@@ -1372,7 +1391,7 @@ export function createTinyAsrRuntime(options: TinyAsrRuntimeOptions): TinyAsrRun
         )
         if (s === 0) {
           const detail = readCString(errPtr) || 'tinyasr_session_new returned NULL'
-          throw new Error(`Failed to open TinyASR session for "${singleLanguage}": ${detail}`)
+          throw new Error(`Failed to open TinyASR session for "${resolvedLanguage}": ${detail}`)
         }
         return s
       })

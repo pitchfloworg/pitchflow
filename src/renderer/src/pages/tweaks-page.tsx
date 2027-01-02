@@ -37,6 +37,7 @@ import { usePermissions } from '@/hooks/use-permissions'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
 import { hotkeyDisplayLabel, hotkeyKeycapTokens } from '@/libs/formatters'
+import { isWindowsPlatform, platformDeviceName } from '@/libs/platform'
 
 export interface TweaksPageProps {
   onRerunOnboarding?: () => void
@@ -56,12 +57,23 @@ interface SegmentOption<T extends string | number> {
 
 const DEFAULT_MIC_VALUE = '__system_default__'
 
-const HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; subtitle: string }> = [
+const MAC_HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; subtitle: string }> = [
   { id: 'fn', subtitle: 'Default' },
   { id: 'right_option', subtitle: 'Right Option' },
   { id: 'right_command', subtitle: 'Right Command' },
   { id: 'option_space', subtitle: 'Option + Space' }
 ]
+
+const WIN_HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; subtitle: string }> = [
+  { id: 'right_alt', subtitle: 'Default' },
+  { id: 'right_ctrl', subtitle: 'Right Ctrl' },
+  { id: 'ctrl_win', subtitle: 'Ctrl + Win' },
+  { id: 'alt_space', subtitle: 'Alt + Space' }
+]
+
+const HOTKEY_OPTIONS: ReadonlyArray<{ id: HotkeyId; subtitle: string }> = isWindowsPlatform()
+  ? WIN_HOTKEY_OPTIONS
+  : MAC_HOTKEY_OPTIONS
 
 const PILL_POSITION_OPTIONS: ReadonlyArray<SegmentOption<PillPositionMode>> = [
   { value: 'caret', label: 'Near Cursor' },
@@ -333,10 +345,10 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
       <TweakSection
         icon={<Keyboard className="size-4" aria-hidden="true" />}
         title="Shortcut & Trigger"
-        subtitle="Choose how you start and stop dictating anywhere on your Mac"
+        subtitle={`Choose how you start and stop dictating anywhere on your ${platformDeviceName()}`}
       >
         <div className="flex flex-col gap-4 px-5 py-4.5">
-          {!isPermissionsLoading && !permissions.accessibility && (
+          {!isWindowsPlatform() && !isPermissionsLoading && !permissions.accessibility && (
             <div
               role="alert"
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-[var(--warning-solid)] bg-background px-4 py-3.5"
@@ -373,7 +385,8 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
                 Push-to-Talk Shortcut
               </span>
               <span className="mt-1 block text-[13px] font-medium text-muted-foreground">
-                Hold anywhere on your Mac to dictate, then release to paste cleanly.
+                Hold anywhere on your {platformDeviceName()} to dictate, then release to paste
+                cleanly.
               </span>
             </div>
 
@@ -627,7 +640,7 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
       >
         <TweakRow
           label="Theme"
-          description="Choose Light, Dark, or follow your Mac's system appearance."
+          description={`Choose Light, Dark, or follow your ${platformDeviceName()}'s system appearance.`}
           control={
             <SegmentedControl
               label="Theme"
@@ -641,7 +654,11 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
         <TweakRow
           htmlFor="tweak-launch-login-switch"
           label="Launch at Login"
-          description="Start PitchFlow quietly in the menu bar whenever you sign in to your Mac."
+          description={
+            isWindowsPlatform()
+              ? 'Start PitchFlow quietly in the system tray whenever you sign in to your PC.'
+              : 'Start PitchFlow quietly in the menu bar whenever you sign in to your Mac.'
+          }
           control={
             <Switch
               id="tweak-launch-login-switch"

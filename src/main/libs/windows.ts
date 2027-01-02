@@ -83,6 +83,7 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
     }
 
     pillReady = false
+    const isMac = process.platform === 'darwin'
     const pill = new BrowserWindow({
       width: PILL_WINDOW_WIDTH,
       height: PILL_WINDOW_HEIGHT,
@@ -99,7 +100,7 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
       skipTaskbar: true,
       focusable: false,
       acceptFirstMouse: true,
-      type: 'panel',
+      ...(isMac ? { type: 'panel' as const } : { alwaysOnTop: true }),
       webPreferences: {
         preload: join(__dirname, '../preload/pill.js'),
         contextIsolation: true,
@@ -110,12 +111,17 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
     })
 
     pill.setHasShadow(false)
-    pill.setAlwaysOnTop(true, 'screen-saver', 1)
-    pill.setVisibleOnAllWorkspaces(true, {
-      visibleOnFullScreen: true,
-      skipTransformProcessType: true
-    })
-    pill.setHiddenInMissionControl(true)
+    if (isMac) {
+      pill.setAlwaysOnTop(true, 'screen-saver', 1)
+      pill.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true,
+        skipTransformProcessType: true
+      })
+      pill.setHiddenInMissionControl(true)
+    } else {
+      pill.setAlwaysOnTop(true, 'screen-saver')
+      pill.setVisibleOnAllWorkspaces(true)
+    }
     pill.setIgnoreMouseEvents(true, { forward: true })
 
     pill.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -230,14 +236,21 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
       return existing
     }
 
+    const isMac = process.platform === 'darwin'
     const win = new BrowserWindow({
       width: DASHBOARD_WIDTH,
       height: DASHBOARD_HEIGHT,
       minWidth: DASHBOARD_MIN_WIDTH,
       minHeight: DASHBOARD_MIN_HEIGHT,
       show: false,
-      titleBarStyle: 'hiddenInset',
-      trafficLightPosition: { x: 16, y: 12 },
+      ...(isMac
+        ? {
+            titleBarStyle: 'hiddenInset' as const,
+            trafficLightPosition: { x: 16, y: 12 }
+          }
+        : {
+            autoHideMenuBar: true
+          }),
       backgroundColor: DASHBOARD_BG,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
@@ -246,6 +259,10 @@ export const createWindowManager = (options: WindowManagerOptions = {}): WindowM
         sandbox: true
       }
     })
+
+    if (!isMac) {
+      win.removeMenu()
+    }
 
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (isSafeExternalUrl(url)) {

@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import CoreGraphics
 import ApplicationServices
 
@@ -219,6 +220,10 @@ private final class HookState {
     var keyRunLoopSource: CFRunLoopSource? = nil
     var tapsInstalled: Bool = false
     var permissionTimer: DispatchSourceTimer? = nil
+    var watchdogTimer: DispatchSourceTimer? = nil
+    var appNapActivity: NSObjectProtocol? = nil
+    var workspaceObservers: [NSObjectProtocol] = []
+    var hadAccessibilityDenial: Bool = false
 
     func resetTransientState(clearHandsFree: Bool) {
         isTriggerDown = false
@@ -414,6 +419,102 @@ private final class HookState {
         return true
     }
 
+    func teardownTaps() {
+        let runLoop = CFRunLoopGetMain()
+        if let fSource = flagsRunLoopSource {
+            CFRunLoopRemoveSource(runLoop, fSource, .commonModes)
+            flagsRunLoopSource = nil
+        }
+        if let kSource = keyRunLoopSource {
+            CFRunLoopRemoveSource(runLoop, kSource, .commonModes)
+            keyRunLoopSource = nil
+        }
+        if let fTap = flagsTap {
+            CGEvent.tapEnable(tap: fTap, enable: false)
+            CFMachPortInvalidate(fTap)
+            flagsTap = nil
+        }
+        if let kTap = keyTap {
+            CGEvent.tapEnable(tap: kTap, enable: false)
+            CFMachPortInvalidate(kTap)
+            keyTap = nil
+        }
+        tapsInstalled = false
+    }
+
+    func ensureTapsHealthy(forceReinstall: Bool) {
+        if !isAccessibilityTrusted(prompt: false) {
+            // Only report permission_denied if TCC genuinely revoked trust.
+            if tapsInstalled {
+                teardownTaps()
+            }
+            if !hadAccessibilityDenial {
+                hadAccessibilityDenial = true
+                emit(PermissionsEvent(
+                    event: "permission_denied",
+                    accessibility: false,
+                    inputMonitoring: isInputMonitoringTrusted(),
+                    ts: nowEpochMs()
+                ))
+            }
+            startPermissionPoller()
+            return
+        }
+
+        if !tapsInstalled {
+            if installTaps() {
+                permissionTimer?.cancel()
+                permissionTimer = nil
+                let ts = nowEpochMs()
+                if hadAccessibilityDenial {
+                    hadAccessibilityDenial = false
+                    emit(PermissionsEvent(
+                        event: "permission_granted",
+                        accessibility: true,
+                        inputMonitoring: isInputMonitoringTrusted(),
+                        ts: ts
+                    ))
+                }
+                emit(ReadyEvent(hotkey: hotkey.rawValue, ts: ts))
+            } else {
+                startPermissionPoller()
+            }
+            return
+        }
+
+        let flagsHealthy = flagsTap.map { CFMachPortIsValid($0) && CGEvent.tapIsEnabled(tap: $0) } ?? false
+        let keyHealthy = keyTap.map { CFMachPortIsValid($0) && CGEvent.tapIsEnabled(tap: $0) } ?? false
+
+        if !forceReinstall && flagsHealthy && keyHealthy {
+            return
+        }
+
+        if !forceReinstall {
+            if let fTap = flagsTap, CFMachPortIsValid(fTap), !CGEvent.tapIsEnabled(tap: fTap) {
+                CGEvent.tapEnable(tap: fTap, enable: true)
+            }
+            if let kTap = keyTap, CFMachPortIsValid(kTap), !CGEvent.tapIsEnabled(tap: kTap) {
+                CGEvent.tapEnable(tap: kTap, enable: true)
+            }
+            let recoveredFlags = flagsTap.map { CFMachPortIsValid($0) && CGEvent.tapIsEnabled(tap: $0) } ?? false
+            let recoveredKey = keyTap.map { CFMachPortIsValid($0) && CGEvent.tapIsEnabled(tap: $0) } ?? false
+            if recoveredFlags && recoveredKey {
+                emit(TapReenabledEvent(tap: "watchdog", ts: nowEpochMs()))
+                return
+            }
+        }
+
+        // Cleanly rebuild both taps (handles post-sleep WindowServer tap invalidation).
+        teardownTaps()
+        if installTaps() {
+            emit(TapReenabledEvent(tap: forceReinstall ? "wake_reinstall" : "watchdog_reinstall", ts: nowEpochMs()))
+        } else {
+            // Transient failure (e.g., lock screen still transitioning) — retry via poller WITHOUT
+            // emitting a false permission_denied while AXIsProcessTrusted() is still true.
+            startPermissionPoller()
+        }
+    }
+
     func startPermissionPoller() {
         if permissionTimer != nil {
             return
@@ -429,18 +530,69 @@ private final class HookState {
                     strongSelf.permissionTimer?.cancel()
                     strongSelf.permissionTimer = nil
                     let ts = nowEpochMs()
-                    emit(PermissionsEvent(
-                        event: "permission_granted",
-                        accessibility: true,
-                        inputMonitoring: isInputMonitoringTrusted(),
-                        ts: ts
-                    ))
+                    let wasDenied = strongSelf.hadAccessibilityDenial
+                    strongSelf.hadAccessibilityDenial = false
+                    if wasDenied {
+                        emit(PermissionsEvent(
+                            event: "permission_granted",
+                            accessibility: true,
+                            inputMonitoring: isInputMonitoringTrusted(),
+                            ts: ts
+                        ))
+                    }
                     emit(ReadyEvent(hotkey: strongSelf.hotkey.rawValue, ts: ts))
                 }
             }
         }
         permissionTimer = timer
         timer.resume()
+    }
+
+    func startHealthWatchdog() {
+        if watchdogTimer != nil {
+            return
+        }
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        timer.schedule(deadline: .now() + .seconds(30), repeating: .seconds(30))
+        timer.setEventHandler { [weak self] in
+            self?.ensureTapsHealthy(forceReinstall: false)
+        }
+        watchdogTimer = timer
+        timer.resume()
+    }
+
+    func installSystemObservers() {
+        if appNapActivity == nil {
+            appNapActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                reason: "Global dictation hotkey monitor"
+            )
+        }
+
+        if !workspaceObservers.isEmpty {
+            return
+        }
+
+        let center = NSWorkspace.shared.notificationCenter
+        let wakeNames: [Notification.Name] = [
+            NSWorkspace.didWakeNotification,
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.sessionDidBecomeActiveNotification
+        ]
+
+        for name in wakeNames {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let strongSelf = self else { return }
+                strongSelf.resetTransientState(clearHandsFree: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) { [weak self] in
+                    self?.ensureTapsHealthy(forceReinstall: true)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(2500)) { [weak self] in
+                    self?.ensureTapsHealthy(forceReinstall: false)
+                }
+            }
+            workspaceObservers.append(token)
+        }
     }
 }
 
@@ -647,6 +799,9 @@ private func startStdinReader(state: HookState) {
                         inputMonitoring: isInputMonitoringTrusted(),
                         ts: nowEpochMs()
                     ))
+                case "refresh_taps":
+                    state.resetTransientState(clearHandsFree: false)
+                    state.ensureTapsHealthy(forceReinstall: true)
                 default:
                     break
                 }
@@ -678,11 +833,26 @@ private func main() {
     }
 
     let state = HookState()
+    state.installSystemObservers()
 
     let trusted = isAccessibilityTrusted(prompt: false)
-    if trusted && state.installTaps() {
-        emit(ReadyEvent(hotkey: state.hotkey.rawValue, ts: nowEpochMs()))
+    if trusted {
+        if state.installTaps() {
+            emit(ReadyEvent(hotkey: state.hotkey.rawValue, ts: nowEpochMs()))
+        } else {
+            // Accessibility is granted, but WindowServer rejected tap creation transiently
+            // (e.g., during login/unlock transition). Retry silently without emitting a false
+            // permission_denied event that would mislead the UI or trigger a TCC reset.
+            emit(PermissionsEvent(
+                event: "permissions",
+                accessibility: true,
+                inputMonitoring: isInputMonitoringTrusted(),
+                ts: nowEpochMs()
+            ))
+            state.startPermissionPoller()
+        }
     } else {
+        state.hadAccessibilityDenial = true
         emit(PermissionsEvent(
             event: "permission_denied",
             accessibility: false,
@@ -692,6 +862,7 @@ private func main() {
         state.startPermissionPoller()
     }
 
+    state.startHealthWatchdog()
     startStdinReader(state: state)
     CFRunLoopRun()
 }

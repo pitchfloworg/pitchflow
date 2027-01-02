@@ -53,15 +53,20 @@ function buildPcm16MonoWav(samples: Int16Array, sampleRate: number): Uint8Array 
   return new Uint8Array(buffer)
 }
 
-function resolveLocalModelsDir(): string | null {
+function resolveLocalModelsDir(): { dir: string; packFile: string } | null {
   const candidates = [
     process.env.PITCHFLOW_TEST_MODELS_DIR?.trim(),
-    join(homedir(), 'Library', 'Application Support', 'PitchFlow', 'models')
+    join(homedir(), 'Library', 'Application Support', 'PitchFlow', 'models'),
+    join(homedir(), 'Library', 'Application Support', 'pitchflow', 'models')
   ].filter((dir): dir is string => Boolean(dir && dir.length > 0))
 
   for (const dir of candidates) {
-    if (existsSync(join(dir, 'en-es-it-pt.tzf')) && existsSync(join(dir, 'silero_vad.onnx'))) {
-      return dir
+    if (!existsSync(join(dir, 'silero_vad.onnx'))) continue
+    if (existsSync(join(dir, 'en.tzf'))) {
+      return { dir, packFile: 'en.tzf' }
+    }
+    if (existsSync(join(dir, 'en-es-it-pt.tzf'))) {
+      return { dir, packFile: 'en-es-it-pt.tzf' }
     }
   }
   return null
@@ -77,13 +82,13 @@ describe('TinyASR WASM runtime & helpers', () => {
     }
   })
 
-  it('instantiates real tinyasr-relaxed.wasm and reports ABI version 10', () => {
+  it('instantiates real tinyasr-relaxed.wasm and reports ABI version 11', () => {
     activeRuntime = createTinyAsrRuntime({
       wasmDir: WASM_DIR,
       threads: 1
     })
 
-    expect(activeRuntime.getVersion()).toBe(10)
+    expect(activeRuntime.getVersion()).toBe(11)
     expect(activeRuntime.isMtEnabled()).toBe(false)
     expect(activeRuntime.getThreads()).toBe(1)
   })
@@ -95,7 +100,7 @@ describe('TinyASR WASM runtime & helpers', () => {
       mtHelperPath: join(process.cwd(), 'does-not-exist-mt-helper.js')
     })
 
-    expect(activeRuntime.getVersion()).toBe(10)
+    expect(activeRuntime.getVersion()).toBe(11)
     expect(activeRuntime.isMtEnabled()).toBe(false)
     expect(activeRuntime.getThreads()).toBe(1)
   })
@@ -245,29 +250,31 @@ describe('TinyASR WASM runtime & helpers', () => {
   })
 
   it('transcribes hello-16k.wav end-to-end when local TinyASR models are installed', () => {
-    const modelsDir = resolveLocalModelsDir()
-    if (!modelsDir) {
+    const resolved = resolveLocalModelsDir()
+    if (!resolved) {
       // Local weights are optional in clean CI/dev before first-run download
       return
     }
+
+    const { dir: modelsDir, packFile } = resolved
 
     activeRuntime = createTinyAsrRuntime({
       wasmDir: WASM_DIR,
       threads: 1
     })
 
-    const asrBuf = readFileSync(join(modelsDir, 'en-es-it-pt.tzf'))
+    const asrBuf = readFileSync(join(modelsDir, packFile))
     const vadBuf = readFileSync(join(modelsDir, 'silero_vad.onnx'))
     const paraPath = join(modelsDir, 'tinypar.tpar')
     const paraBuf = existsSync(paraPath) ? readFileSync(paraPath) : null
 
     const loaded = activeRuntime.loadPack(
-      'en-es-it-pt.tzf',
+      packFile,
       new Uint8Array(asrBuf.buffer, asrBuf.byteOffset, asrBuf.byteLength),
       new Uint8Array(vadBuf.buffer, vadBuf.byteOffset, vadBuf.byteLength),
       paraBuf ? new Uint8Array(paraBuf.buffer, paraBuf.byteOffset, paraBuf.byteLength) : null
     )
-    expect(loaded.languages).toContain('en')
+    expect(loaded.languages.some((code) => code === 'en' || code.startsWith('en-'))).toBe(true)
 
     const rawWav = readFileSync(HELLO_WAV_PATH)
     const { samples } = parseWaveFloat32(
@@ -275,7 +282,7 @@ describe('TinyASR WASM runtime & helpers', () => {
     )
 
     const session = activeRuntime.startSession({
-      packKey: 'en-es-it-pt.tzf',
+      packKey: packFile,
       language: 'en',
       beam: 0,
       bpeTerms: ['PitchFlow'],

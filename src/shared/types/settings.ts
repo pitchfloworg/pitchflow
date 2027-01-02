@@ -1,4 +1,12 @@
-export type HotkeyId = 'fn' | 'right_option' | 'right_command' | 'option_space'
+export type HotkeyId =
+  | 'fn'
+  | 'right_option'
+  | 'right_command'
+  | 'option_space'
+  | 'right_alt'
+  | 'right_ctrl'
+  | 'ctrl_win'
+  | 'alt_space'
 export type PillPositionMode = 'caret' | 'bottom-center'
 export type PillIdleMode = 'slim-notch' | 'hidden'
 export type BiasStrength = 'subtle' | 'balanced' | 'strict'
@@ -36,6 +44,9 @@ export interface AppSettings {
   theme: ThemeMode
   launchAtLogin: boolean
 }
+
+export const getDefaultHotkeyForPlatform = (platform?: string): HotkeyId =>
+  platform === 'win32' ? 'right_alt' : 'fn'
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   onboardingCompleted: false,

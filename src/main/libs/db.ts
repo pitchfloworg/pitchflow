@@ -16,6 +16,7 @@ import type {
 } from '../../shared/types/dictionary'
 import {
   DEFAULT_APP_SETTINGS,
+  getDefaultHotkeyForPlatform,
   type AppSettings,
   type AsrBeamMode,
   type BiasStrength,
@@ -110,7 +111,11 @@ const VALID_HOTKEYS: ReadonlySet<HotkeyId> = new Set([
   'fn',
   'right_option',
   'right_command',
-  'option_space'
+  'option_space',
+  'right_alt',
+  'right_ctrl',
+  'ctrl_win',
+  'alt_space'
 ])
 
 const VALID_PILL_POSITIONS: ReadonlySet<PillPositionMode> = new Set(['caret', 'bottom-center'])
@@ -352,7 +357,10 @@ export const createDatabase = (dbPath: string): PitchFlowDatabase => {
   `)
 
   const getSettings = (): AppSettings => {
-    const merged: AppSettings = { ...DEFAULT_APP_SETTINGS }
+    const merged: AppSettings = {
+      ...DEFAULT_APP_SETTINGS,
+      hotkey: getDefaultHotkeyForPlatform(process.platform)
+    }
     const rows = listSettingsStmt.all() as Record<string, unknown>[]
     for (const rawRow of rows) {
       const row = toPlainRow<SettingRow>(rawRow)

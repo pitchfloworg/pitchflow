@@ -39,6 +39,7 @@ import { useModels } from '@/hooks/use-models'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
 import { formatBytes } from '@/libs/formatters'
+import { platformDeviceName } from '@/libs/platform'
 
 const STORAGE_METER_SOFT_CAP_BYTES = 250_000_000
 const NO_SECONDARY_VALUE = '__none__'
@@ -584,7 +585,7 @@ export function ModelsPage(): JSX.Element {
                 data-testid="models-storage-used"
                 className="text-[13.5px] font-semibold text-foreground tabular-nums"
               >
-                {`${formatBytes(status.totalDiskBytes)} stored on your Mac · ${installedAsrCount} ${
+                {`${formatBytes(status.totalDiskBytes)} stored on your ${platformDeviceName()} · ${installedAsrCount} ${
                   installedAsrCount === 1 ? 'pack' : 'packs'
                 } installed`}
               </span>
@@ -617,7 +618,7 @@ export function ModelsPage(): JSX.Element {
         </div>
       </Card>
 
-      {/* Searchable All-38 Language Packs List */}
+      {/* Searchable All Language Packs List */}
       <section aria-label="All Language Packs" className="flex flex-col gap-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

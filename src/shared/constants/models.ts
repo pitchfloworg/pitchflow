@@ -6,7 +6,7 @@ export const TINYASR_HF_BASE_URL =
 export const SILERO_VAD_ID = 'silero_vad'
 export const TINYPAR_ID = 'tinypar'
 export const TINYLID_ID = 'tinylid'
-export const DEFAULT_ASR_PACK_ID = 'en-es-it-pt'
+export const DEFAULT_ASR_PACK_ID = 'en'
 
 export const CORE_AUX_MODELS: readonly ModelCatalogEntry[] = [
   {
@@ -51,15 +51,28 @@ export const ASR_LANGUAGE_PACKS: readonly ModelCatalogEntry[] = [
   {
     id: DEFAULT_ASR_PACK_ID,
     kind: 'asr',
-    gzFile: 'en-es-it-pt.tzf.gz',
-    rawFile: 'en-es-it-pt.tzf',
-    label: 'English, Spanish, Italian & Portuguese',
-    description: 'Default multi-language pack covering English, Spanish, Italian, and Portuguese',
-    languages: ['en', 'es', 'it', 'pt'],
-    gzipBytes: 32201841,
-    sha256: '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20',
+    gzFile: 'en.tzf.gz',
+    rawFile: 'en.tzf',
+    label: 'English (High Accuracy)',
+    description:
+      'Dedicated English v11 Zapformer model (~25% fewer errors, embedded punctuation & US/GB/CA/AU accents)',
+    languages: ['en', 'en-US', 'en-GB', 'en-CA', 'en-AU'],
+    gzipBytes: 35370459,
+    sha256: '90099a89382206519d84202a902d818cac6779187932e2b1f4571c48ba314574',
     featured: true,
     isDefaultPack: true
+  },
+  {
+    id: 'en-es-it-pt',
+    kind: 'asr',
+    gzFile: 'en-es-it-pt.tzf.gz',
+    rawFile: 'en-es-it-pt.tzf',
+    label: 'Spanish, Italian, Portuguese & English',
+    description: 'Multilingual pack covering Spanish, Italian, Portuguese, and English',
+    languages: ['es', 'it', 'pt', 'en'],
+    gzipBytes: 32201841,
+    sha256: '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20',
+    featured: true
   },
   {
     id: 'en-ru-uk',
@@ -503,7 +516,8 @@ const packSupportsLanguage = (
 ): boolean =>
   entry.languages.some((lang) => {
     const lower = lang.toLowerCase()
-    return lower === normalized.exact || lower === normalized.base
+    const base = lower.split('-')[0] ?? lower
+    return lower === normalized.exact || lower === normalized.base || base === normalized.base
   })
 
 const pickPreferredPack = (

@@ -22,6 +22,7 @@ import { useModels } from '@/hooks/use-models'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/libs/cn'
 import { hotkeyDisplayLabel } from '@/libs/formatters'
+import { isWindowsPlatform, platformDeviceName } from '@/libs/platform'
 
 export type DashboardViewId =
   | 'home'
@@ -87,15 +88,17 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
 
   const hotkeyLabel = hotkeyDisplayLabel(settings.hotkey)
 
+  const deviceName = platformDeviceName()
+  const isWindows = isWindowsPlatform()
   const telemetryTooltip = isReady
-    ? 'Voice typing is active and runs privately on your Mac.'
+    ? `Voice typing is active and runs privately on your ${deviceName}.`
     : isDownloading
-      ? 'Downloading your selected language packs onto your Mac.'
+      ? `Downloading your selected language packs onto your ${deviceName}.`
       : isEngineError
         ? (engineStatus?.lastError ?? 'Voice engine encountered an error.')
         : !status.ready
           ? 'Open Languages to download a language pack.'
-          : 'Warming up voice recognition on your Mac…'
+          : `Warming up voice recognition on your ${deviceName}…`
 
   return (
     <aside
@@ -103,10 +106,13 @@ export function SidebarNav({ activeView, onSelectView }: SidebarNavProps): JSX.E
       className="flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-[var(--bg-sidebar)] select-none"
     >
       {/* Top 44px draggable spacer clear of macOS traffic lights */}
-      <div style={DRAG_REGION_STYLE} className="h-[44px] shrink-0" />
+      {!isWindows && <div style={DRAG_REGION_STYLE} className="h-[44px] shrink-0" />}
 
       {/* Sidebar Brand Header */}
-      <div style={DRAG_REGION_STYLE} className="flex items-center gap-3 px-5 pt-1 pb-6">
+      <div
+        style={DRAG_REGION_STYLE}
+        className={cn('flex items-center gap-3 px-5 pb-6', isWindows ? 'pt-5' : 'pt-1')}
+      >
         <PitchFlowMark size={20} />
         <span className="text-[17px] font-semibold tracking-wide text-foreground">
           Pitch<span className="font-semibold text-[var(--brand)]">Flow</span>

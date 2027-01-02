@@ -1,7 +1,7 @@
 appId: com.pitchflow.app
 productName: PitchFlow
 copyright: Copyright © 2026 PitchFlow Contributors
-compression: maximum
+compression: normal
 npmRebuild: false
 afterPack: scripts/ad-hoc-sign.mjs
 electronLanguages:
@@ -20,10 +20,6 @@ extraResources:
     to: wasm
     filter:
       - '*.wasm'
-  - from: resources/bin
-    to: bin
-    filter:
-      - '**/*'
   - from: resources/tray
     to: tray
     filter:
@@ -32,6 +28,12 @@ extraResources:
 mac:
   category: public.app-category.productivity
   icon: build/icon.icns
+  extraResources:
+    - from: resources/bin
+      to: bin
+      filter:
+        - pitchflow-key-hook
+        - pitchflow-paste
   target:
     - target: dmg
       arch: [arm64]
@@ -59,4 +61,28 @@ dmg:
       y: 195
       type: link
       path: /Applications
+win:
+  icon: build/icon.ico
+  extraResources:
+    - from: resources/bin/win32-x64
+      to: bin
+      filter:
+        - '*.exe'
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PitchFlow
+  uninstallDisplayName: PitchFlow
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
 artifactName: '${productName}-${version}-${arch}.${ext}'

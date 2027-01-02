@@ -33,6 +33,7 @@ import { Separator } from '@/components/ui/separator'
 import { useModels } from '@/hooks/use-models'
 import { useSettings } from '@/hooks/use-settings'
 import { formatBytes } from '@/libs/formatters'
+import { platformDeviceName } from '@/libs/platform'
 
 export interface StepModelDownloadProps {
   onNext: () => void
@@ -473,7 +474,8 @@ export function StepModelDownload({ onNext, onBack }: StepModelDownloadProps) {
                       {languageSummaryLabel} installed &amp; ready
                     </p>
                     <p className="text-[12.5px] text-white/90">
-                      Runs completely offline on your Mac with automatic language switching.
+                      Runs completely offline on your {platformDeviceName()} with automatic language
+                      switching.
                     </p>
                   </div>
                 </div>

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { app, clipboard, ipcMain } from 'electron'
+import { app, clipboard, ipcMain, powerMonitor } from 'electron'
 import { findPackForLanguage } from '@shared/constants/models'
 import type { AppSettings } from '@shared/types/settings'
 import { registerAllIpc } from './ipc/register-all-ipc'
@@ -443,6 +443,18 @@ const bootstrap = (): void => {
     // Start global hotkey hook (skipped in E2E so headless tests never prompt macOS TCC)
     if (!isE2e) {
       keyHookBridge.start()
+
+      const handleWakeOrUnlock = (): void => {
+        if (isShuttingDown) return
+        setTimeout(() => {
+          if (!isShuttingDown) {
+            keyHookBridge.refreshTaps()
+          }
+        }, 750)
+      }
+
+      powerMonitor.on('resume', handleWakeOrUnlock)
+      powerMonitor.on('unlock-screen', handleWakeOrUnlock)
     }
 
     // Defer TinyASR WASM worker boot & model warmup so UI & Tray are instant (< 350ms)

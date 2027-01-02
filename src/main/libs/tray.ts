@@ -17,16 +17,27 @@ export interface TrayController {
 
 const loadTrayIcon = (fileName: string, isTemplate: boolean): NativeImage => {
   const image = nativeImage.createFromPath(getTrayIconPath(fileName))
-  image.setTemplateImage(isTemplate)
+  if (process.platform === 'darwin') {
+    image.setTemplateImage(isTemplate)
+  }
   return image
 }
 
 export const createTrayController = (options: TrayControllerOptions): TrayController => {
-  const templateIcon = loadTrayIcon('trayTemplate.png', true)
+  const isMac = process.platform === 'darwin'
+  const idleIcon = isMac
+    ? loadTrayIcon('trayTemplate.png', true)
+    : loadTrayIcon('trayWin.png', false)
   const activeIcon = loadTrayIcon('trayActive.png', false)
 
-  const tray = new Tray(templateIcon)
+  const tray = new Tray(idleIcon)
   tray.setToolTip('PitchFlow')
+
+  if (!isMac) {
+    tray.on('click', () => {
+      options.onOpenStudio()
+    })
+  }
 
   let statusLabel = 'Ready'
   let isRecording = false
@@ -62,7 +73,7 @@ export const createTrayController = (options: TrayControllerOptions): TrayContro
       { type: 'separator' },
       {
         label: 'Quit PitchFlow',
-        accelerator: 'Command+Q',
+        accelerator: isMac ? 'Command+Q' : undefined,
         click: () => {
           options.onQuit()
         }
@@ -78,7 +89,7 @@ export const createTrayController = (options: TrayControllerOptions): TrayContro
     if (destroyed || tray.isDestroyed()) return
     if (isRecording === active) return
     isRecording = active
-    tray.setImage(active ? activeIcon : templateIcon)
+    tray.setImage(active ? activeIcon : idleIcon)
     rebuildMenu()
   }
 

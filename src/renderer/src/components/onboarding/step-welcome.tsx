@@ -1,5 +1,6 @@
 import { ArrowRight, Globe, Lock, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { platformDeviceName } from '@/libs/platform'
 
 export interface StepWelcomeProps {
   onNext: () => void
@@ -24,6 +25,8 @@ const WELCOME_HIGHLIGHTS = [
 ] as const
 
 export function StepWelcome({ onNext }: StepWelcomeProps) {
+  const deviceName = platformDeviceName()
+
   return (
     <section
       aria-label="Welcome to PitchFlow"
@@ -42,8 +45,8 @@ export function StepWelcome({ onNext }: StepWelcomeProps) {
         </h1>
 
         <p className="mt-3.5 max-w-[460px] text-[15px] leading-[1.6] font-medium text-muted-foreground">
-          Turn your voice into clean, punctuated text in any app on your Mac — fast, private, and
-          completely offline.
+          Turn your voice into clean, punctuated text in any app on your {deviceName} — fast,
+          private, and completely offline.
         </p>
 
         {/* 3 crisp solid-surface feature pills */}

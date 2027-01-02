@@ -146,7 +146,7 @@ export function createPasteBridge(options: PasteBridgeOptions = {}): PasteBridge
       execFile(
         resolveBinPath(),
         args,
-        { timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8' },
+        { timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8', windowsHide: true },
         (err, stdout) => {
           const parsed = parseJsonLine(stdout ?? '')
           if (!parsed) {
@@ -220,7 +220,7 @@ export function createPasteBridge(options: PasteBridgeOptions = {}): PasteBridge
 
       let child
       try {
-        child = spawn(resolveBinPath(), args, { stdio: ['pipe', 'pipe', 'pipe'] })
+        child = spawn(resolveBinPath(), args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
       } catch (err) {
         finish({ ok: false, method: 'none', chars: 0, reason: formatErrorReason(err) })
         return
@@ -316,7 +316,7 @@ export function createPasteBridge(options: PasteBridgeOptions = {}): PasteBridge
       execFile(
         resolveBinPath(),
         ['rollback', '--count', String(normalized)],
-        { timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8' },
+        { timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8', windowsHide: true },
         (err, stdout, stderr) => {
           const parsed = parseJsonLine(stdout ?? '')
           if (parsed) {

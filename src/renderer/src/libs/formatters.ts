@@ -4,14 +4,22 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   fn: 'fn',
   right_option: 'Right ⌥',
   right_command: 'Right ⌘',
-  option_space: '⌥ Space'
+  option_space: '⌥ Space',
+  right_alt: 'Right Alt',
+  right_ctrl: 'Right Ctrl',
+  ctrl_win: 'Ctrl + Win',
+  alt_space: 'Alt Space'
 }
 
 const HOTKEY_KEYCAP_TOKENS: Record<HotkeyId, readonly string[]> = {
   fn: ['fn'],
   right_option: ['Right ⌥'],
   right_command: ['Right ⌘'],
-  option_space: ['⌥', 'Space']
+  option_space: ['⌥', 'Space'],
+  right_alt: ['Right Alt'],
+  right_ctrl: ['Right Ctrl'],
+  ctrl_win: ['Ctrl', 'Win'],
+  alt_space: ['Alt', 'Space']
 }
 
 export function formatLatency(ms: number | null | undefined): string {

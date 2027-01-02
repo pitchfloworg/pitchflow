@@ -1,7 +1,7 @@
 {
   "name": "pitchflow",
-  "version": "0.1.2",
-  "description": "Free, 100% offline macOS voice-to-text powered by TinyASR",
+  "version": "0.1.3",
+  "description": "Free, 100% offline macOS & Windows voice-to-text powered by TinyASR",
   "main": "./out/main/index.js",
   "author": "PitchFlow Contributors",
   "license": "MIT",
@@ -14,6 +14,8 @@
     "setup:wasm": "node scripts/download-wasm.mjs",
     "build:tray": "swift scripts/render-tray-icons.swift",
     "build:swift": "bash scripts/build-swift.sh",
+    "build:win-native": "node scripts/build-win-native.mjs",
+    "build:win-icon": "node scripts/build-win-icon.mjs",
     "dev": "pnpm run build:swift && electron-vite dev",
     "build": "pnpm run build:swift && electron-vite build",
     "preview": "electron-vite preview",
@@ -24,7 +26,8 @@
     "test:watch": "vitest",
     "test:e2e": "pnpm run build && vitest run --config vitest.e2e.config.ts",
     "verify": "pnpm run typecheck && pnpm run lint && pnpm run lint:no-classes && pnpm run test",
-    "dist:mac": "pnpm run build && electron-builder --mac --arm64"
+    "dist:mac": "pnpm run build && electron-builder --mac --arm64",
+    "dist:win": "pnpm run build:win-native && electron-vite build && electron-builder --win --x64"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^6.0.2",
