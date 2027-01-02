@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { app, clipboard, ipcMain, powerMonitor } from 'electron'
+import { app, clipboard, ipcMain, powerMonitor, session } from 'electron'
 import { findPackForLanguage } from '@shared/constants/models'
 import type { AppSettings } from '@shared/types/settings'
 import { registerAllIpc } from './ipc/register-all-ipc'
@@ -149,7 +149,43 @@ const bootstrap = (): void => {
     void cleanup()
   })
 
+  const isTrustedLocalUrl = (rawUrl: string | undefined): boolean => {
+    if (!rawUrl) return false
+    return (
+      rawUrl.startsWith('file://') ||
+      rawUrl.startsWith('http://localhost:') ||
+      rawUrl.startsWith('http://127.0.0.1:')
+    )
+  }
+
+  const configureSessionMediaPermissions = (): void => {
+    const allowedMediaPermissions = new Set(['media', 'audioCapture', 'mediaKeySystem'])
+    const defaultSess = session.defaultSession
+
+    defaultSess.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+      if (!allowedMediaPermissions.has(permission)) {
+        return false
+      }
+      const frameUrl = webContents?.getURL()
+      return (
+        isTrustedLocalUrl(frameUrl) ||
+        isTrustedLocalUrl(requestingOrigin) ||
+        requestingOrigin === '' ||
+        requestingOrigin === 'null'
+      )
+    })
+
+    defaultSess.setPermissionRequestHandler((webContents, permission, callback) => {
+      if (!allowedMediaPermissions.has(permission)) {
+        callback(false)
+        return
+      }
+      callback(isTrustedLocalUrl(webContents.getURL()))
+    })
+  }
+
   void app.whenReady().then(() => {
+    configureSessionMediaPermissions()
     const modelsDir = getModelsDir()
     const database = createDatabase(getDatabasePath())
     db = database

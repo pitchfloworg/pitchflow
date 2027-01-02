@@ -120,6 +120,7 @@ const buildMeterBars = (rms: number): number[] => {
 }
 
 export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Element {
+  const isWindows = isWindowsPlatform()
   const { settings, updateSetting } = useSettings()
   const {
     permissions,
@@ -175,7 +176,7 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
       for (const device of devices) {
         if (device.kind !== 'audioinput') continue
         const id = device.deviceId
-        if (!id || id === 'default' || seen.has(id)) continue
+        if (!id || id === 'default' || id === 'communications' || seen.has(id)) continue
         seen.add(id)
         const trimmedLabel = device.label.trim()
         inputs.push({
@@ -230,13 +231,17 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
             stream = await navigator.mediaDevices.getUserMedia({ audio: true })
           }
         } else {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: false,
-              noiseSuppression: false,
-              autoGainControl: false
-            }
-          })
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false
+              }
+            })
+          } catch {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+          }
         }
 
         const audioContext = new AudioContext()
@@ -269,10 +274,14 @@ export function StepMicHotkey({ onNext, onBack }: StepMicHotkeyProps): JSX.Eleme
         rafRef.current = requestAnimationFrame(tick)
       } catch {
         stopMicMonitor()
-        setMicError('Unable to access microphone. Confirm mic permission in System Settings.')
+        setMicError(
+          isWindows
+            ? 'Unable to access microphone. Check Windows Privacy → Microphone (allow desktop apps) and Sound Input.'
+            : 'Unable to access microphone. Confirm mic permission in System Settings.'
+        )
       }
     },
-    [refreshDevices, stopMicMonitor]
+    [isWindows, refreshDevices, stopMicMonitor]
   )
 
   useEffect(() => {

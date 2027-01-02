@@ -274,7 +274,7 @@ export function TweaksPage({ onRerunOnboarding }: TweaksPageProps): JSX.Element 
       for (const device of devices) {
         if (device.kind !== 'audioinput') continue
         const id = device.deviceId
-        if (!id || id === 'default' || seen.has(id)) continue
+        if (!id || id === 'default' || id === 'communications' || seen.has(id)) continue
         seen.add(id)
         const trimmedLabel = device.label.trim()
         inputs.push({

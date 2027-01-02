@@ -41,13 +41,29 @@ export interface PermissionsService {
   openAccessibilitySettings: () => Promise<void>
 }
 
+const WINDOWS_MIC_PRIVACY_SETTINGS_URL = 'ms-settings:privacy-microphone'
+
+const getWindowsMicrophoneStatus = (): MicrophoneStatus => {
+  try {
+    const raw = systemPreferences.getMediaAccessStatus('microphone')
+    if (raw === 'denied' || raw === 'restricted') {
+      return raw
+    }
+    return 'granted'
+  } catch {
+    return 'granted'
+  }
+}
+
 export const getPermissionsSnapshot = async (
   checkNative?: () => Promise<KeyHookPermissionStatus>
 ): Promise<PermissionsSnapshot> => {
   const microphone: MicrophoneStatus =
     process.platform === 'darwin'
       ? normalizeMicrophoneStatus(systemPreferences.getMediaAccessStatus('microphone'))
-      : 'granted'
+      : process.platform === 'win32'
+        ? getWindowsMicrophoneStatus()
+        : 'granted'
 
   const electronAccessibility =
     process.platform === 'darwin'
@@ -76,6 +92,14 @@ export const getPermissionsSnapshot = async (
 }
 
 export const requestMicrophonePermission = async (): Promise<boolean> => {
+  if (process.platform === 'win32') {
+    const status = getWindowsMicrophoneStatus()
+    if (status === 'denied' || status === 'restricted') {
+      await shell.openExternal(WINDOWS_MIC_PRIVACY_SETTINGS_URL)
+      return false
+    }
+    return true
+  }
   if (process.platform !== 'darwin') {
     return true
   }

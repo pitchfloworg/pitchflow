@@ -1,6 +1,7 @@
 import { IPC_CHANNELS } from '@shared/constants/channels'
 import type { PillAudioCommand } from '@shared/types/ipc'
 import type { AudioPortChunkMessage, AudioPortEosMessage } from '@shared/types/worker'
+import { acquireAudioStream } from '@shared/utils/audio-stream'
 import { playStartChime, playStopChime } from './sound-chimes'
 
 const WORKLET_PROCESSOR_NAME = 'pitchflow-capture-processor'
@@ -11,7 +12,12 @@ const DEVICE_ENUM_TIMEOUT_MS = 250
 const DEVICE_CACHE_TTL_MS = 10_000
 
 const BLUETOOTH_MIC_PATTERN = /airpods|bluetooth|hands-free|buds|wf-|wh-/i
-const BUILTIN_MIC_PATTERN = /macbook|built-in|internal/i
+const BUILTIN_MIC_PATTERN =
+  /macbook|built-in|internal|microphone array|realtek|intel.*smart sound|conexant|synaptics|amd audio/i
+const FALLBACK_ENUM_TIMEOUT_MS = 1000
+
+const isWindowsRuntime = (): boolean =>
+  typeof window !== 'undefined' && window.pitchflowPill?.platform === 'win32'
 
 let cachedAudioDevices: { devices: MediaDeviceInfo[]; expiresAt: number } | null = null
 let deviceChangeListenerAttached = false
@@ -144,9 +150,23 @@ async function enumerateAudioInputsFast(): Promise<MediaDeviceInfo[] | null> {
   }
 }
 
-async function resolveInputDeviceId(cmd: PillAudioCommand): Promise<string | undefined> {
+async function resolveInputDeviceId(
+  cmd: PillAudioCommand,
+  windowsPlatform: boolean
+): Promise<string | undefined> {
   if (cmd.preferredDeviceId && cmd.preferredDeviceId.trim().length > 0) {
-    return cmd.preferredDeviceId
+    const preferred = cmd.preferredDeviceId.trim()
+    if (!windowsPlatform) {
+      return preferred
+    }
+    // Packaged Electron loads index.html and pill.html via file:// opaque origins, so a
+    // deviceId saved in Dashboard may not exist in Pill's enumerateDevices() salt.
+    const devices = await enumerateAudioInputsFast()
+    if (!devices) return preferred
+    const matchesPillDevice = devices.some(
+      (device) => device.kind === 'audioinput' && device.deviceId === preferred
+    )
+    return matchesPillDevice ? preferred : undefined
   }
 
   if (cmd.smartAirpodsFallback === false) {
@@ -176,6 +196,7 @@ async function resolveInputDeviceId(cmd: PillAudioCommand): Promise<string | und
     const builtInMic = audioInputs.find(
       (device) =>
         device.deviceId !== 'default' &&
+        device.deviceId !== 'communications' &&
         BUILTIN_MIC_PATTERN.test(device.label) &&
         !BLUETOOTH_MIC_PATTERN.test(device.label)
     )
@@ -394,22 +415,22 @@ export function createAudioCaptureBridge(options?: AudioCaptureBridgeOptions): A
         throw new Error('Microphone capture API (getUserMedia) is unavailable')
       }
 
-      const resolvedDeviceId = await resolveInputDeviceId(cmd)
+      const windowsPlatform = isWindowsRuntime()
+      const resolvedDeviceId = await resolveInputDeviceId(cmd, windowsPlatform)
       if (token !== activeToken || disposed) {
         return { ok: false, error: 'Capture cancelled before microphone opened' }
       }
 
-      const audioConstraints: MediaTrackConstraints = {
-        channelCount: 1,
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        ...(resolvedDeviceId ? { deviceId: { ideal: resolvedDeviceId } } : {})
-      }
-
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: audioConstraints,
-        video: false
+      stream = await acquireAudioStream(navigator.mediaDevices, {
+        resolvedDeviceId,
+        windowsPlatform,
+        enumerateTimeoutMs: FALLBACK_ENUM_TIMEOUT_MS,
+        onDevicesEnumerated: (devices) => {
+          cachedAudioDevices = {
+            devices: devices as MediaDeviceInfo[],
+            expiresAt: Date.now() + DEVICE_CACHE_TTL_MS
+          }
+        }
       })
 
       if (token !== activeToken || disposed) {
