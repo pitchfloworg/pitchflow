@@ -10,16 +10,18 @@ Free, 100% offline, zero-login macOS Apple Silicon voice-to-text powered by [Tin
 [![Latest Release](https://img.shields.io/github/v/release/pitchfloworg/pitchflow?style=for-the-badge&color=111111)](https://github.com/pitchfloworg/pitchflow/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-18A36E?style=for-the-badge)](./LICENSE)
 
-**Zero accounts · Zero cloud audio · Zero subscriptions · `1.9 MB` app bundle (`108 MiB` DMG)**
+**Zero accounts · Zero cloud audio · Zero subscriptions · `109 MB` DMG + `~35 MB` per language pack**
 
-Direct links: [Download `.dmg`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.2-arm64.dmg) · [Download `.zip`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.2-arm64.zip) · [All Releases](https://github.com/pitchfloworg/pitchflow/releases/latest) *(Apple Silicon — M1 / M2 / M3 / M4)*
+Direct links: [Download `.dmg`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.2-arm64.dmg) · [Download `.zip`](https://github.com/pitchfloworg/pitchflow/releases/latest/download/PitchFlow-0.1.2-arm64.zip) · [All Releases & SHA-256](https://github.com/pitchfloworg/pitchflow/releases/latest) · [Or Build from Source](#build-it-yourself-from-source) *(Apple Silicon — M1 / M2 / M3 / M4)*
 
 </div>
 
 > [!IMPORTANT]
 > **First-Time Open on macOS (One-Time Step)**
 >
-> Because PitchFlow is a free, independent open-source app (not yet registered with Apple's paid Developer Program), macOS shows a one-time security warning when you open it for the first time.
+> Because PitchFlow is a free, independent open-source app (not yet registered with Apple's paid Developer Program), macOS shows a one-time security warning when you open a pre-built release.
+>
+> **Prefer not to run an unsigned binary?** You can verify the release SHA-256 checksum on the [Releases page](https://github.com/pitchfloworg/pitchflow/releases/latest), inspect the code, or **[build PitchFlow yourself from source](#build-it-yourself-from-source)** in ~2 minutes (local builds require no quarantine bypass).
 >
 > **Option 1 — Using System Settings (Easy):**
 > 1. Open the downloaded `.dmg` file and **drag PitchFlow into your Applications folder**.
@@ -61,7 +63,7 @@ Direct links: [Download `.dmg`](https://github.com/pitchfloworg/pitchflow/releas
 | Component | Implementation | Footprint |
 | --- | --- | --- |
 | **App Bundle (`app.asar`)** | Zero runtime `node_modules` in main/preload/workers (`'!node_modules/**/*'`) | **`1.90 MB`** |
-| **macOS Installer (`.dmg`)** | Electron 45 `arm64`, English-only lproj, maximum compression | **`108 MiB`** (`113.66 MB`) |
+| **macOS Installer (`.dmg`)** | Electron 45 `arm64`, English-only lproj, maximum compression | **`109 MiB`** (`114.6 MB`) |
 | **Native macOS Helpers** | Standalone Swift 5.7.2 `arm64` binaries (`pitchflow-key-hook`, `pitchflow-paste`) | **`396 KB`** |
 | **ASR Runtime** | TinyASR WASM (`tinyasr-relaxed.wasm` + `tinyasr-mt-relaxed.wasm`) | **`1.8 MB`** |
 | **Local Storage** | Built-in Node `node:sqlite` (WAL mode) — zero native C++ addons | **`0 KB`** extra |
@@ -69,31 +71,53 @@ Direct links: [Download `.dmg`](https://github.com/pitchfloworg/pitchflow/releas
 
 ---
 
-## Local Development
+## Build It Yourself (From Source)
+
+If you prefer not to run an unsigned pre-built binary with Accessibility permissions, you can inspect the code and compile your own `PitchFlow.app` locally. Locally built apps do **not** have a macOS quarantine flag, so you do not need `xattr` or Gatekeeper overrides.
 
 ### Prerequisites
 
-- macOS 13+ on Apple Silicon (`arm64`)
-- Xcode Command Line Tools (`swiftc`, `sips`, `iconutil`)
-- Node.js 22.5+ (for built-in `node:sqlite`) and `pnpm`
+- **macOS 13+** on Apple Silicon (`arm64`)
+- **Xcode Command Line Tools** (`swiftc`, `sips`, `iconutil`) — install via `xcode-select --install`
+- **Node.js 22.5+** (for built-in `node:sqlite`) and **`pnpm`** (`npm i -g pnpm`)
 
-### Setup & Run
+### 1. Clone, Build & Install
 
 ```bash
 git clone https://github.com/pitchfloworg/pitchflow.git
 cd pitchflow
 pnpm install
 pnpm run setup:wasm     # Downloads & SHA-256 verifies TinyASR WASM binaries
-pnpm run dev            # Compiles Swift helpers & launches Electron in dev mode
+pnpm run dist:mac       # Compiles Swift helpers & builds dist/mac-arm64/PitchFlow.app + .dmg
 ```
 
-### Verification & Packaging
+Then copy your locally built app into `/Applications`:
 
 ```bash
+cp -R dist/mac-arm64/PitchFlow.app /Applications/
+open /Applications/PitchFlow.app
+```
+
+### 2. Run in Dev Mode or Test Suite
+
+```bash
+pnpm run dev            # Compiles Swift helpers & launches Electron in dev mode
 pnpm run verify         # TypeScript + ESLint + AST zero-class check + 81 Vitest unit tests
 pnpm run test:e2e       # Real Electron Puppeteer E2E suite (10 tests, 0 console/page errors)
-pnpm run dist:mac       # Builds ad-hoc signed dist/PitchFlow-0.1.2-arm64.{dmg,zip}
 ```
+
+### 3. Verify Pre-Built Release Checksums & Audit Key Files
+
+Every GitHub Release includes SHA-256 checksums for both the `.dmg` and `.zip`. Before opening a downloaded installer, verify it matches the [Releases page](https://github.com/pitchfloworg/pitchflow/releases/latest):
+
+```bash
+shasum -a 256 PitchFlow-0.1.2-arm64.dmg
+```
+
+Want to audit what requests Accessibility or touches the network? The entire surface lives in three files:
+- [`native/macos/pitchflow-key-hook.swift`](./native/macos/pitchflow-key-hook.swift) — listens strictly for your configured push-to-talk hotkey
+- [`native/macos/pitchflow-paste.swift`](./native/macos/pitchflow-paste.swift) — checks focused input editability and injects dictated text
+- [`src/main/libs/model-manager.ts`](./src/main/libs/model-manager.ts) — downloads & SHA-256 verifies TinyASR voice packs from HuggingFace (zero telemetry)
 
 ---
 
