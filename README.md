@@ -52,6 +52,8 @@ Free, 100% offline, zero-login **macOS (Apple Silicon)** & **Windows (x64)** voi
 > 1. Click **More info** → **Run anyway** to run `PitchFlow-0.1.3-x64.exe` (or extract the portable `.zip`).
 > 2. No Administrator rights or Accessibility permission toggle are required on Windows — just allow **Microphone** access when prompted.
 > 3. Hold **Right Alt** (customizable in Settings) anywhere on Windows to dictate.
+>
+> ![How to open PitchFlow on Windows for the first time](./docs/images/windows-first-launch.png)
 
 ---
 
